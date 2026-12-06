@@ -93,6 +93,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				.update(submissionsTable)
 				.set({
 					updatedAt: sql`now()`,
+					status: 'PENDING',
 					message: data.message,
 					photo: data.photo,
 					userName: data.user.name,
