@@ -119,6 +119,13 @@ export interface SubmissionStore {
 	editSubmission(id: string, token: string, data: SubmissionData): Promise<void>;
 
 	/**
+	 * Retrieves a submission by its ID.
+	 *
+	 * @param id The submission ID
+	 */
+	getSubmission(id: string): Promise<Submission | undefined>;
+
+	/**
 	 * Retrieves the existing submissions.
 	 *
 	 * @returns The submissions
@@ -204,6 +211,10 @@ export class TestSubmissionStore implements SubmissionStore {
 			...submission,
 			data: data
 		};
+	}
+
+	async getSubmission(id: string): Promise<Submission | undefined> {
+		return this.#submissions.find((s) => s.id == id);
 	}
 
 	async getSubmissions(): Promise<readonly Submission[]> {
