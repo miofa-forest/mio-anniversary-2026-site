@@ -133,6 +133,52 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		}
 	}
 
+	async getSubmission(id: string): Promise<Submission | undefined> {
+		const [row] = await this.#db
+			.select({
+				id: submissionsTable.id,
+				submittedAt: submissionsTable.submittedAt,
+				updatedAt: submissionsTable.updatedAt,
+				status: submissionsTable.status,
+				message: submissionsTable.message,
+				photo: submissionsTable.photo,
+				userName: submissionsTable.userName,
+				userProfilePic: submissionsTable.userProfilePic,
+				userCountry: submissionsTable.userCountry,
+				userContactType: submissionsTable.userContactType,
+				userContactInfo: submissionsTable.userContactInfo
+			})
+			.from(submissionsTable)
+			.where(eq(submissionsTable.id, id));
+
+		if (!row) {
+			return undefined;
+		}
+
+		return {
+			id: row.id,
+			submittedAt: row.submittedAt,
+			updatedAt: row.updatedAt,
+			status: row.status as SubmissionStatus,
+			data: {
+				user: {
+					name: row.userName ?? undefined,
+					profilePic: row.userProfilePic ?? undefined,
+					contact:
+						row.userContactType && row.userContactInfo
+							? {
+									type: row.userContactType as ContactType,
+									info: row.userContactInfo
+								}
+							: undefined,
+					country: row.userCountry ?? undefined
+				},
+				message: row.message,
+				photo: row.photo
+			}
+		};
+	}
+
 	async getSubmissions(): Promise<readonly Submission[]> {
 		const rows = await this.#db
 			.select({
