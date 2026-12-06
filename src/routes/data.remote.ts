@@ -23,7 +23,7 @@ export const newSubmission = form(
 		await getStore().addSubmission({
 			user: {},
 			message: message,
-			photo: 'aaa.png'
+			photo: crypto.randomUUID()
 		});
 	}
 );
