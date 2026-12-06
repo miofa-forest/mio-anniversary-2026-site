@@ -11,9 +11,10 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { submissionsTable } from './schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDatabase } from './postgres';
+import { isPowerOfTwo } from '$lib/utils';
 
 const TOKEN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-if (TOKEN_CHARSET.length % 2 != 0) {
+if (!isPowerOfTwo(TOKEN_CHARSET.length)) {
 	// The charset length must be a power of 2 to avoid bias from the modulo
 	// i.e. every possible character must map to an equal amount of possible generated
 	// numbers to keep the probability distribution even
