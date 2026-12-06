@@ -122,6 +122,7 @@ export interface SubmissionStore {
 	 * Retrieves a submission by its ID.
 	 *
 	 * @param id The submission ID
+	 * @return The submission data, if found
 	 */
 	getSubmission(id: string): Promise<Submission | undefined>;
 
@@ -132,6 +133,14 @@ export interface SubmissionStore {
 	 * @returns The submissions
 	 */
 	getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]>;
+
+	/**
+	 * Deletes a submission.
+	 *
+	 * @param id The submission ID
+	 * @return The submission data if deleted, undefined if not found
+	 */
+	deleteSubmission(id: string): Promise<Submission | undefined>;
 }
 
 /**
@@ -224,6 +233,15 @@ export class TestSubmissionStore implements SubmissionStore {
 		} else {
 			return this.#submissions;
 		}
+	}
+
+	async deleteSubmission(id: string): Promise<Submission | undefined> {
+		const idx = this.#submissions.findIndex((s) => s.id == id);
+		if (idx < 0) {
+			return undefined;
+		}
+		const [submission] = this.#submissions.splice(idx, 1);
+		return submission;
 	}
 }
 

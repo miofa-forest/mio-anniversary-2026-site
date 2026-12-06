@@ -39,6 +39,21 @@ function generateToken(): string {
 /** Possible results of an update operation. */
 type UpdateStatus = 'UPDATED' | 'MISMATCH' | 'NOT_FOUND';
 
+/** Table columns that represent a submission. */
+const SUBMISSION_RECORD_COLUMNS = {
+	id: submissionsTable.id,
+	submittedAt: submissionsTable.submittedAt,
+	updatedAt: submissionsTable.updatedAt,
+	status: submissionsTable.status,
+	message: submissionsTable.message,
+	photo: submissionsTable.photo,
+	userName: submissionsTable.userName,
+	userProfilePic: submissionsTable.userProfilePic,
+	userCountry: submissionsTable.userCountry,
+	userContactType: submissionsTable.userContactType,
+	userContactInfo: submissionsTable.userContactInfo
+};
+
 /**
  * Postgres-backed submission store.
  */
@@ -135,19 +150,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 
 	async getSubmission(id: string): Promise<Submission | undefined> {
 		const [row] = await this.#db
-			.select({
-				id: submissionsTable.id,
-				submittedAt: submissionsTable.submittedAt,
-				updatedAt: submissionsTable.updatedAt,
-				status: submissionsTable.status,
-				message: submissionsTable.message,
-				photo: submissionsTable.photo,
-				userName: submissionsTable.userName,
-				userProfilePic: submissionsTable.userProfilePic,
-				userCountry: submissionsTable.userCountry,
-				userContactType: submissionsTable.userContactType,
-				userContactInfo: submissionsTable.userContactInfo
-			})
+			.select(SUBMISSION_RECORD_COLUMNS)
 			.from(submissionsTable)
 			.where(eq(submissionsTable.id, id));
 
@@ -181,19 +184,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 
 	async getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]> {
 		const rows = await this.#db
-			.select({
-				id: submissionsTable.id,
-				submittedAt: submissionsTable.submittedAt,
-				updatedAt: submissionsTable.updatedAt,
-				status: submissionsTable.status,
-				message: submissionsTable.message,
-				photo: submissionsTable.photo,
-				userName: submissionsTable.userName,
-				userProfilePic: submissionsTable.userProfilePic,
-				userCountry: submissionsTable.userCountry,
-				userContactType: submissionsTable.userContactType,
-				userContactInfo: submissionsTable.userContactInfo
-			})
+			.select(SUBMISSION_RECORD_COLUMNS)
 			.from(submissionsTable)
 			.where(status ? eq(submissionsTable.status, status) : undefined)
 			.orderBy(submissionsTable.id);
@@ -220,5 +211,39 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				photo: row.photo
 			}
 		}));
+	}
+
+	async deleteSubmission(id: string): Promise<Submission | undefined> {
+		const [row] = await this.#db
+			.delete(submissionsTable)
+			.where(eq(submissionsTable.id, id))
+			.returning(SUBMISSION_RECORD_COLUMNS);
+
+		if (!row) {
+			return undefined;
+		}
+
+		return {
+			id: row.id,
+			submittedAt: row.submittedAt,
+			updatedAt: row.updatedAt,
+			status: row.status as SubmissionStatus,
+			data: {
+				user: {
+					name: row.userName ?? undefined,
+					profilePic: row.userProfilePic ?? undefined,
+					contact:
+						row.userContactType && row.userContactInfo
+							? {
+									type: row.userContactType as ContactType,
+									info: row.userContactInfo
+								}
+							: undefined,
+					country: row.userCountry ?? undefined
+				},
+				message: row.message,
+				photo: row.photo
+			}
+		};
 	}
 }
