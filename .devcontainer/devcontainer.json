@@ -19,6 +19,9 @@
         "WORKSPACE_FOLDER_HOST": "${localWorkspaceFolder}",
         "WORKSPACE_FOLDER_CONTAINER": "${containerWorkspaceFolder}"
     },
+    "remoteEnv": {
+        "DATABASE_URL": "postgresql://${containerEnv:DATABASE_USERNAME}:${containerEnv:DATABASE_PASSWORD}@${containerEnv:DATABASE_HOST}/${containerEnv:DATABASE_DBNAME}"
+    },
 
     "postCreateCommand": "npm ci",
 
