@@ -1,0 +1,134 @@
+{
+  "id": "631247f2-61f4-4094-bad3-4c94baecd624",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.submissions": {
+      "name": "submissions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "tokenHash": {
+          "name": "tokenHash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "submittedAt": {
+          "name": "submittedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "status": {
+          "name": "status",
+          "type": "submissionStatus",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "photo": {
+          "name": "photo",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "userName": {
+          "name": "userName",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "userProfilePic": {
+          "name": "userProfilePic",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "userCountry": {
+          "name": "userCountry",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "userContactType": {
+          "name": "userContactType",
+          "type": "contactType",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "userContactInfo": {
+          "name": "userContactInfo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "contact_completeness": {
+          "name": "contact_completeness",
+          "value": "(\"userContactType\" IS NULL) = (\"userContactInfo\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.contactType": {
+      "name": "contactType",
+      "schema": "public",
+      "values": [
+        "TWITTER",
+        "DISCORD",
+        "EMAIL"
+      ]
+    },
+    "public.submissionStatus": {
+      "name": "submissionStatus",
+      "schema": "public",
+      "values": [
+        "PENDING",
+        "APPROVED",
+        "DENIED"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
