@@ -179,7 +179,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		};
 	}
 
-	async getSubmissions(): Promise<readonly Submission[]> {
+	async getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]> {
 		const rows = await this.#db
 			.select({
 				id: submissionsTable.id,
@@ -195,6 +195,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				userContactInfo: submissionsTable.userContactInfo
 			})
 			.from(submissionsTable)
+			.where(status ? eq(submissionsTable.status, status) : undefined)
 			.orderBy(submissionsTable.id);
 
 		return rows.map((row) => ({

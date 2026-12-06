@@ -128,9 +128,10 @@ export interface SubmissionStore {
 	/**
 	 * Retrieves the existing submissions.
 	 *
+	 * @param status If provided, only submissions with the given status are returned
 	 * @returns The submissions
 	 */
-	getSubmissions(): Promise<readonly Submission[]>;
+	getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]>;
 }
 
 /**
@@ -217,8 +218,12 @@ export class TestSubmissionStore implements SubmissionStore {
 		return this.#submissions.find((s) => s.id == id);
 	}
 
-	async getSubmissions(): Promise<readonly Submission[]> {
-		return this.#submissions;
+	async getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]> {
+		if (status) {
+			return this.#submissions.filter((s) => s.status == status);
+		} else {
+			return this.#submissions;
+		}
 	}
 }
 
