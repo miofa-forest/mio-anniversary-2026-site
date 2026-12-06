@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { PostgresSubmissionStore } from '$lib/postgres/submissions';
 
 /**
  * The type of contact information submitted.
@@ -136,7 +137,7 @@ interface TestSubmission extends Submission {
 /**
  * In-memory submission store used for testing.
  */
-class TestSubmissionStore implements SubmissionStore {
+export class TestSubmissionStore implements SubmissionStore {
 	/** Submission storage */
 	#submissions: TestSubmission[] = [
 		{
@@ -214,6 +215,15 @@ class TestSubmissionStore implements SubmissionStore {
 let store: SubmissionStore | null = null;
 
 /**
+ * Creates a store instance from environment configuration.
+ *
+ * @returns The created instance
+ */
+function createStore(): SubmissionStore {
+	return new PostgresSubmissionStore();
+}
+
+/**
  * Retrieves the active submission store, initializing it if needed.
  *
  * @returns The active store
@@ -221,7 +231,7 @@ let store: SubmissionStore | null = null;
 export function getStore(): SubmissionStore {
 	if (!store) {
 		// Initialize the store
-		store = new TestSubmissionStore();
+		store = createStore();
 	}
 
 	return store;

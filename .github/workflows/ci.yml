@@ -30,6 +30,8 @@ jobs:
         run: npm run check
       - name: Run linter
         run: npm run lint
+      - name: Check database migrations
+        uses: polvallverdu/drizzle-migrations-check@v1
 
   test:
     name: Tests

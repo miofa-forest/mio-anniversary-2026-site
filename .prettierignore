@@ -22,3 +22,6 @@ bun.lockb
 
 # Image files
 *.png
+
+# Drizzle generated files
+/drizzle
