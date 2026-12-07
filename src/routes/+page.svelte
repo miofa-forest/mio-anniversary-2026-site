@@ -1,10 +1,22 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { editSubmission, listSubmissions, newSubmission } from './data.remote';
+	import { SignIn, SignOut } from '@auth/sveltekit/components';
+	import { page } from '$app/stores';
 </script>
 
 <h1>Welcome to SvelteKit</h1>
 <p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a> to read the documentation</p>
+
+{#if $page.data.session}
+	<SignOut>
+		<div slot="submitButton" class="buttonPrimary">Sign out</div>
+	</SignOut>
+{:else}
+	<SignIn>
+		<div slot="submitButton" class="buttonPrimary">Sign in</div>
+	</SignIn>
+{/if}
 
 <ul>
 	{#each await listSubmissions() as { id, data } (id)}
