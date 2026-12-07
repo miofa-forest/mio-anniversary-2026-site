@@ -3,9 +3,19 @@ import type { RequestHandler } from './$types';
 import {
 	createSessionToken,
 	getStaffSession,
+	isStaffAuthConfigured,
 	verifyStaffCredentials,
 	MODERATOR_COOKIE_NAME
 } from '$lib/server/auth';
+import { checkTokenAttemptRateLimit } from '$lib/server/tokens';
+
+function getAuthRateLimitKey(event: Parameters<RequestHandler>[0]): string {
+	try {
+		return `mod-auth:${event.getClientAddress()}`;
+	} catch {
+		return 'mod-auth:unknown';
+	}
+}
 
 /**
  * GET /api/moderator/auth
@@ -29,6 +39,20 @@ export const GET: RequestHandler = async (event) => {
  * Verifies staff account credentials (username + password) and sets an HTTP-only session cookie.
  */
 export const POST: RequestHandler = async (event) => {
+	if (!checkTokenAttemptRateLimit(getAuthRateLimitKey(event))) {
+		return json(
+			{ success: false, error: 'Too many login attempts. Please wait a minute.' },
+			{ status: 429 }
+		);
+	}
+
+	if (!isStaffAuthConfigured()) {
+		return json(
+			{ success: false, error: 'Moderator authentication is not configured on this server.' },
+			{ status: 503 }
+		);
+	}
+
 	try {
 		const body = await event.request.json();
 		const username = (body.username as string)?.trim() || 'admin';

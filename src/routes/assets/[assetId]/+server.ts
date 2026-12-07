@@ -18,24 +18,47 @@ const DB_UNAVAILABLE_CODES = new Set([
 	'CONNECTION_DESTROYED'
 ]);
 
-function isDatabaseUnavailableError(err: unknown): boolean {
-	let current: unknown = err;
-	for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth++) {
-		const record = current as { name?: unknown; code?: unknown; cause?: unknown };
-		if (record.name === 'DrizzleQueryError' || record.name === 'PostgresError') {
+const DB_UNAVAILABLE_SQLSTATES = new Set([
+	'53300', // too_many_connections
+	'53400', // configuration_limit_exceeded
+	'57P01', // admin_shutdown
+	'57P02', // crash_shutdown
+	'57P03' // cannot_connect_now
+]);
+
+function isDatabaseUnavailableError(
+	err: unknown,
+	visited = new Set<unknown>(),
+	depth = 0
+): boolean {
+	if (depth > 5 || !err || typeof err !== 'object' || visited.has(err)) {
+		return false;
+	}
+	visited.add(err);
+
+	const record = err as { code?: unknown; cause?: unknown; errors?: unknown };
+	if (typeof record.code === 'string') {
+		if (
+			DB_UNAVAILABLE_CODES.has(record.code) ||
+			DB_UNAVAILABLE_SQLSTATES.has(record.code) ||
+			record.code.startsWith('08')
+		) {
 			return true;
 		}
-		if (typeof record.code === 'string') {
-			if (
-				DB_UNAVAILABLE_CODES.has(record.code) ||
-				record.code.startsWith('08') ||
-				record.code.startsWith('57')
-			) {
+	}
+
+	if (isDatabaseUnavailableError(record.cause, visited, depth + 1)) {
+		return true;
+	}
+
+	if (Array.isArray(record.errors)) {
+		for (const nested of record.errors) {
+			if (isDatabaseUnavailableError(nested, visited, depth + 1)) {
 				return true;
 			}
 		}
-		current = record.cause;
 	}
+
 	return false;
 }
 

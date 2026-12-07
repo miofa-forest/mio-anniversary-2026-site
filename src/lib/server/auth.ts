@@ -5,16 +5,23 @@ import type { RequestEvent } from '@sveltejs/kit';
 export const MODERATOR_COOKIE_NAME = 'mod_session';
 export const FAN_COOKIE_NAME = 'fan_session';
 
+const MIN_SESSION_SECRET_LENGTH = 32;
+
 export interface StaffUser {
 	username: string;
 	role: 'admin' | 'moderator';
 }
 
-const DEFAULT_ADMIN_PASS = 'i am what i eat, and im an innocent miofa';
+export class AuthConfigurationError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'AuthConfigurationError';
+	}
+}
 
 /**
- * Returns a dictionary of configured staff accounts { [username]: password }.
- * Checks env.STAFF_ACCOUNTS (JSON), or falls back to admin with env.STAFF_PASSWORD / env.MODERATOR_KEY.
+ * Returns a dictionary of explicitly configured staff accounts `{ [username]: password }`.
+ * Fails closed (`{}`) when neither `STAFF_ACCOUNTS`, `STAFF_PASSWORD`, nor `MODERATOR_KEY` is set.
  */
 export function getStaffAccounts(): Record<string, string> {
 	if (env.STAFF_ACCOUNTS) {
@@ -23,31 +30,60 @@ export function getStaffAccounts(): Record<string, string> {
 			if (typeof parsed === 'object' && parsed !== null) {
 				const map: Record<string, string> = {};
 				for (const [k, v] of Object.entries(parsed)) {
-					if (typeof v === 'string') {
-						map[k.trim().toLowerCase()] = v;
+					const normalizedKey = k.trim().toLowerCase();
+					if (normalizedKey && typeof v === 'string' && v.trim().length > 0) {
+						map[normalizedKey] = v;
 					}
 				}
 				return map;
 			}
 		} catch {
-			// fallback on parse error
+			return {};
 		}
 	}
 
-	const adminPass = env.STAFF_PASSWORD || env.MODERATOR_KEY || DEFAULT_ADMIN_PASS;
+	const configuredPass = env.STAFF_PASSWORD?.trim() || env.MODERATOR_KEY?.trim();
+	if (!configuredPass) {
+		return {};
+	}
+
 	return {
-		admin: adminPass
+		admin: configuredPass
 	};
 }
 
-function getSecretSignKey(): string {
-	return env.SESSION_SECRET || env.STAFF_PASSWORD || env.MODERATOR_KEY || DEFAULT_ADMIN_PASS;
+/**
+ * Returns the configured HMAC signing secret for session cookies, or `null` if missing/too short.
+ * Never falls back to staff passwords or hardcoded defaults.
+ */
+export function getSessionSecret(): string | null {
+	const secret = env.SESSION_SECRET?.trim();
+	if (!secret || secret.length < MIN_SESSION_SECRET_LENGTH) {
+		return null;
+	}
+	return secret;
 }
 
 /**
- * Verifies staff username & password against registered staff accounts.
+ * Returns whether moderator authentication is properly configured on the server.
+ */
+export function isStaffAuthConfigured(): boolean {
+	return Object.keys(getStaffAccounts()).length > 0 && getSessionSecret() !== null;
+}
+
+function getApiModeratorKey(): string | null {
+	const key = env.MODERATOR_KEY?.trim() || env.STAFF_PASSWORD?.trim();
+	return key && key.length > 0 ? key : null;
+}
+
+/**
+ * Verifies staff username & password against explicitly registered staff accounts.
  */
 export function verifyStaffCredentials(username: string, password: string): StaffUser | null {
+	if (!password) {
+		return null;
+	}
+
 	const accounts = getStaffAccounts();
 	const normalizedUser = (username || 'admin').trim().toLowerCase();
 	const expectedPassword = accounts[normalizedUser];
@@ -73,9 +109,14 @@ export function verifyStaffCredentials(username: string, password: string): Staf
  * Generates an HMAC-signed session token containing the staff username.
  */
 export function createSessionToken(username: string): string {
+	const secret = getSessionSecret();
+	if (!secret) {
+		throw new AuthConfigurationError('SESSION_SECRET is not configured');
+	}
+
 	const timestamp = Date.now();
 	const payload = Buffer.from(JSON.stringify({ u: username, t: timestamp })).toString('base64url');
-	const hmac = createHmac('sha256', getSecretSignKey());
+	const hmac = createHmac('sha256', secret);
 	hmac.update(`staff_auth_${payload}`);
 	const signature = hmac.digest('base64url');
 	return `${payload}.${signature}`;
@@ -83,23 +124,25 @@ export function createSessionToken(username: string): string {
 
 /**
  * Validates the HMAC signature and timestamp of a session token.
- * Returns the decoded staff user if valid, or null.
+ * Returns the decoded staff user if valid, or null (fails closed if `SESSION_SECRET` is unset).
  */
 export function verifySessionToken(token: string): StaffUser | null {
-	if (!token || !token.includes('.')) return null;
+	const secret = getSessionSecret();
+	if (!secret || !token || !token.includes('.')) return null;
+
 	const [payload, signature] = token.split('.');
 	if (!payload || !signature) return null;
 
-	const hmac = createHmac('sha256', getSecretSignKey());
+	const hmac = createHmac('sha256', secret);
 	hmac.update(`staff_auth_${payload}`);
 	const expectedSignature = hmac.digest('base64url');
 
 	try {
-		const validSig = timingSafeEqual(
-			Buffer.from(signature, 'utf-8'),
-			Buffer.from(expectedSignature, 'utf-8')
-		);
-		if (!validSig) return null;
+		const sigBuf = Buffer.from(signature, 'utf-8');
+		const expectedBuf = Buffer.from(expectedSignature, 'utf-8');
+		if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
+			return null;
+		}
 
 		const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'));
 		if (!decoded || typeof decoded.u !== 'string' || typeof decoded.t !== 'number') {
@@ -125,12 +168,12 @@ export function verifySessionToken(token: string): StaffUser | null {
  * Returns the authenticated staff session if present, or null.
  */
 export function getStaffSession(event: RequestEvent): StaffUser | null {
-	// 1. Direct header check (for automation or script tests)
+	// 1. Direct header check (only if an explicit server key is configured)
 	const headerKey = event.request.headers.get('x-moderator-key');
-	if (headerKey) {
-		const adminPass = env.STAFF_PASSWORD || env.MODERATOR_KEY || DEFAULT_ADMIN_PASS;
+	const configuredKey = getApiModeratorKey();
+	if (headerKey && configuredKey) {
 		const bufA = Buffer.from(headerKey);
-		const bufB = Buffer.from(adminPass);
+		const bufB = Buffer.from(configuredKey);
 		if (bufA.length === bufB.length && timingSafeEqual(bufA, bufB)) {
 			return { username: 'api-admin', role: 'admin' };
 		}
@@ -156,11 +199,16 @@ export function isModeratorAuthenticated(event: RequestEvent): boolean {
  * Creates an HMAC-signed session token for a fan managing their submission.
  */
 export function createFanToken(submissionId: string, username: string): string {
+	const secret = getSessionSecret();
+	if (!secret) {
+		throw new AuthConfigurationError('SESSION_SECRET is not configured');
+	}
+
 	const timestamp = Date.now();
 	const payload = Buffer.from(
 		JSON.stringify({ sid: submissionId, u: username, t: timestamp })
 	).toString('base64url');
-	const hmac = createHmac('sha256', getSecretSignKey());
+	const hmac = createHmac('sha256', secret);
 	hmac.update(`fan_auth_${payload}`);
 	const signature = hmac.digest('base64url');
 	return `${payload}.${signature}`;
@@ -170,20 +218,22 @@ export function createFanToken(submissionId: string, username: string): string {
  * Validates a fan session token and returns the decoded submissionId and username.
  */
 export function verifyFanToken(token: string): { submissionId: string; username: string } | null {
-	if (!token || !token.includes('.')) return null;
+	const secret = getSessionSecret();
+	if (!secret || !token || !token.includes('.')) return null;
+
 	const [payload, signature] = token.split('.');
 	if (!payload || !signature) return null;
 
-	const hmac = createHmac('sha256', getSecretSignKey());
+	const hmac = createHmac('sha256', secret);
 	hmac.update(`fan_auth_${payload}`);
 	const expectedSignature = hmac.digest('base64url');
 
 	try {
-		const validSig = timingSafeEqual(
-			Buffer.from(signature, 'utf-8'),
-			Buffer.from(expectedSignature, 'utf-8')
-		);
-		if (!validSig) return null;
+		const sigBuf = Buffer.from(signature, 'utf-8');
+		const expectedBuf = Buffer.from(expectedSignature, 'utf-8');
+		if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
+			return null;
+		}
 
 		const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'));
 		if (!decoded || typeof decoded.sid !== 'string' || typeof decoded.u !== 'string') {

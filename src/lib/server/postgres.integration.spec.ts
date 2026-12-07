@@ -378,18 +378,37 @@ describe('AssetStore default backend & /assets/[assetId] security', () => {
 		vi.doUnmock('$lib/server/auth');
 	});
 
-	it('returns 503 for database-unavailable errors and 500 for unexpected non-DB exceptions', async () => {
+	it('classifies only connection/unavailability SQLSTATEs as 503 and keeps query/app errors as 500', async () => {
 		vi.resetModules();
 
-		const dbErr = Object.assign(new Error('Failed query'), {
+		const aggregateConnErr = Object.assign(new Error('Failed query'), {
 			name: 'DrizzleQueryError',
-			cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+			cause: new AggregateError(
+				[Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
+				'All connection attempts failed'
+			)
+		});
+		const cannotConnectErr = Object.assign(new Error('Failed query'), {
+			name: 'DrizzleQueryError',
+			cause: Object.assign(new Error('the database system is starting up'), {
+				name: 'PostgresError',
+				code: '57P03'
+			})
+		});
+		const sqlSyntaxErr = Object.assign(new Error('Failed query'), {
+			name: 'DrizzleQueryError',
+			cause: Object.assign(new Error('syntax error at or near'), {
+				name: 'PostgresError',
+				code: '42601'
+			})
 		});
 
 		const mockStore = {
 			getPublicAsset: vi
 				.fn()
-				.mockRejectedValueOnce(dbErr)
+				.mockRejectedValueOnce(aggregateConnErr)
+				.mockRejectedValueOnce(cannotConnectErr)
+				.mockRejectedValueOnce(sqlSyntaxErr)
 				.mockRejectedValueOnce(new TypeError('Bug'))
 		};
 
@@ -403,22 +422,95 @@ describe('AssetStore default backend & /assets/[assetId] security', () => {
 		const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { GET } = await import('../../routes/assets/[assetId]/+server');
 
-		const res503 = await GET({
+		const resConn = await GET({
 			params: { assetId: '00000000-0000-0000-0000-000000000001' }
 		} as Parameters<typeof GET>[0]);
-		expect(res503.status).toBe(503);
-		expect(res503.headers.get('Cache-Control')).toBe('private, no-store');
-		expect(res503.headers.get('X-Content-Type-Options')).toBe('nosniff');
+		expect(resConn.status).toBe(503);
+		expect(resConn.headers.get('Cache-Control')).toBe('private, no-store');
+		expect(resConn.headers.get('X-Content-Type-Options')).toBe('nosniff');
 
-		const res500 = await GET({
+		const resSqlstate = await GET({
 			params: { assetId: '00000000-0000-0000-0000-000000000001' }
 		} as Parameters<typeof GET>[0]);
-		expect(res500.status).toBe(500);
-		expect(res500.headers.get('Cache-Control')).toBe('private, no-store');
-		expect(res500.headers.get('X-Content-Type-Options')).toBe('nosniff');
+		expect(resSqlstate.status).toBe(503);
+
+		const resSqlSyntax = await GET({
+			params: { assetId: '00000000-0000-0000-0000-000000000001' }
+		} as Parameters<typeof GET>[0]);
+		expect(resSqlSyntax.status).toBe(500);
+		expect(resSqlSyntax.headers.get('Cache-Control')).toBe('private, no-store');
+		expect(resSqlSyntax.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+		const resAppErr = await GET({
+			params: { assetId: '00000000-0000-0000-0000-000000000001' }
+		} as Parameters<typeof GET>[0]);
+		expect(resAppErr.status).toBe(500);
 
 		consoleSpy.mockRestore();
 		vi.doUnmock('$lib/submissions');
 		vi.doUnmock('$lib/server/auth');
+	});
+});
+
+describe('Moderator authentication fail-closed & rate limiting', () => {
+	it('fails closed without hardcoded defaults when env secrets are unset or weak', async () => {
+		vi.resetModules();
+		const mockEnv: Record<string, string | undefined> = {};
+		vi.doMock('$env/dynamic/private', () => ({ env: mockEnv }));
+
+		const auth = await import('$lib/server/auth');
+		expect(auth.getStaffAccounts()).toEqual({});
+		expect(auth.getSessionSecret()).toBeNull();
+		expect(auth.isStaffAuthConfigured()).toBe(false);
+		expect(auth.verifyStaffCredentials('admin', 'any-password')).toBeNull();
+		expect(auth.verifyStaffCredentials('admin', '')).toBeNull();
+		expect(() => auth.createSessionToken('admin')).toThrow(auth.AuthConfigurationError);
+		expect(auth.verifySessionToken('ZmFrZQ.c2ln')).toBeNull();
+		expect(
+			auth.getStaffSession({
+				request: new Request('http://localhost/moderator', {
+					headers: { 'x-moderator-key': 'any-key' }
+				}),
+				cookies: { get: () => undefined }
+			} as unknown as Parameters<typeof auth.getStaffSession>[0])
+		).toBeNull();
+
+		// Too-short SESSION_SECRET still fails closed even if STAFF_PASSWORD is set
+		mockEnv.STAFF_PASSWORD = 'strong-staff-password';
+		mockEnv.SESSION_SECRET = 'too-short';
+		expect(auth.getSessionSecret()).toBeNull();
+		expect(auth.isStaffAuthConfigured()).toBe(false);
+
+		// Strong separate SESSION_SECRET succeeds and never accepts tokens signed with password
+		mockEnv.SESSION_SECRET = '0123456789abcdef0123456789abcdef_secret';
+		expect(auth.isStaffAuthConfigured()).toBe(true);
+		const token = auth.createSessionToken('admin');
+		expect(auth.verifySessionToken(token)?.username).toBe('admin');
+
+		// POST /api/moderator/auth enforces 401 and rate limits after 10 attempts per client IP
+		const { POST } = await import('../../routes/api/moderator/auth/+server');
+		const testIp = `198.51.100.${Math.floor(Math.random() * 200) + 1}`;
+		for (let i = 0; i < 10; i++) {
+			const res = await POST({
+				request: new Request('http://localhost/api/moderator/auth', {
+					method: 'POST',
+					body: JSON.stringify({ username: 'admin', password: 'wrong' })
+				}),
+				cookies: { set: vi.fn() },
+				getClientAddress: () => testIp
+			} as unknown as Parameters<typeof POST>[0]);
+			expect(res.status).toBe(401);
+		}
+		const rateLimited = await POST({
+			request: new Request('http://localhost/api/moderator/auth', {
+				method: 'POST',
+				body: JSON.stringify({ username: 'admin', password: 'strong-staff-password' })
+			}),
+			cookies: { set: vi.fn() },
+			getClientAddress: () => testIp
+		} as unknown as Parameters<typeof POST>[0]);
+		expect(rateLimited.status).toBe(429);
+
+		vi.doUnmock('$env/dynamic/private');
 	});
 });
