@@ -6,6 +6,8 @@ import { count, eq } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresSubmissionStore } from '$lib/postgres/submissions';
+import { PostgresAssetStore } from '$lib/postgres/assetStore';
+import { getStore as getDefaultAssetStore } from '$lib/assetStore';
 import { assetsTable, submissionsTable } from '$lib/postgres/schema';
 import {
 	ContactType,
@@ -277,7 +279,105 @@ describe('PostgresSubmissionStore (real PostgreSQL integration)', () => {
 	});
 });
 
-describe('Asset endpoint error classification', () => {
+describe('AssetStore default backend & /assets/[assetId] security', () => {
+	it('defaults getAssetStore() to PostgresAssetStore rather than LocalAssetStore', () => {
+		expect(getDefaultAssetStore()).toBeInstanceOf(PostgresAssetStore);
+	});
+
+	it('enforces approved public access, moderator pending access, unreferenced 404, invalid UUID 404, missing 404, 503, and 500', async () => {
+		const [pendingId] = await store.addSubmissionWithAssets({
+			user: { name: 'Pending Fan' },
+			message: 'Pending photo',
+			photoAsset: SAMPLE_PHOTO
+		});
+		const pendingSub = await store.getSubmission(pendingId);
+		const pendingAssetId = pendingSub!.data.photo;
+
+		const [approvedId] = await store.addSubmissionWithAssets({
+			user: { name: 'Approved Fan' },
+			message: 'Approved photo',
+			photoAsset: SAMPLE_PHOTO
+		});
+		await store.updateStatus(approvedId, SubmissionStatus.APPROVED);
+		const approvedSub = await store.getSubmission(approvedId);
+		const approvedAssetId = approvedSub!.data.photo;
+
+		// Unreferenced asset inserted directly into assetsTable
+		const pgAssetStore = new PostgresAssetStore(db as unknown as PostgresJsDatabase);
+		const unreferencedId = await pgAssetStore.writeAsset({
+			metadata: {
+				mediaType: 'image/webp',
+				size: SAMPLE_PHOTO.data.byteLength,
+				originalFilename: 'orphan.webp'
+			},
+			data: new Blob([SAMPLE_PHOTO.data], { type: 'image/webp' })
+		});
+
+		vi.resetModules();
+		let moderatorAuth = false;
+		vi.doMock('$lib/submissions', () => ({
+			getStore: () => store
+		}));
+		vi.doMock('$lib/server/auth', () => ({
+			isModeratorAuthenticated: () => moderatorAuth
+		}));
+
+		const { GET } = await import('../../routes/assets/[assetId]/+server');
+
+		// 1. Valid approved asset (public)
+		moderatorAuth = false;
+		const resApproved = await GET({
+			params: { assetId: approvedAssetId }
+		} as Parameters<typeof GET>[0]);
+		expect(resApproved.status).toBe(200);
+		expect(resApproved.headers.get('Content-Type')).toBe('image/webp');
+		expect(resApproved.headers.get('X-Content-Type-Options')).toBe('nosniff');
+		expect(resApproved.headers.get('Cache-Control')).toBe('public, max-age=300, must-revalidate');
+
+		// 2. Valid pending asset requested publicly -> 404
+		const resPendingPublic = await GET({
+			params: { assetId: pendingAssetId }
+		} as Parameters<typeof GET>[0]);
+		expect(resPendingPublic.status).toBe(404);
+		expect(resPendingPublic.headers.get('Cache-Control')).toBe('private, no-store');
+		expect(resPendingPublic.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+		// 3. Valid pending asset requested by authenticated moderator -> 200 private, no-store
+		moderatorAuth = true;
+		const resPendingMod = await GET({
+			params: { assetId: pendingAssetId }
+		} as Parameters<typeof GET>[0]);
+		expect(resPendingMod.status).toBe(200);
+		expect(resPendingMod.headers.get('Cache-Control')).toBe('private, no-store');
+		expect(resPendingMod.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+		// 4. Unreferenced asset -> 404 both publicly and for moderator
+		const resUnrefMod = await GET({
+			params: { assetId: unreferencedId }
+		} as Parameters<typeof GET>[0]);
+		expect(resUnrefMod.status).toBe(404);
+		moderatorAuth = false;
+		const resUnrefPublic = await GET({
+			params: { assetId: unreferencedId }
+		} as Parameters<typeof GET>[0]);
+		expect(resUnrefPublic.status).toBe(404);
+
+		// 5. Invalid UUID -> 404
+		const resInvalid = await GET({
+			params: { assetId: 'not-a-uuid' }
+		} as Parameters<typeof GET>[0]);
+		expect(resInvalid.status).toBe(404);
+
+		// 6. Missing asset -> 404
+		const resMissing = await GET({
+			params: { assetId: '00000000-0000-0000-0000-000000000099' }
+		} as Parameters<typeof GET>[0]);
+		expect(resMissing.status).toBe(404);
+
+		vi.doUnmock('$lib/submissions');
+		vi.doUnmock('$lib/server/auth');
+	});
+
 	it('returns 503 for database-unavailable errors and 500 for unexpected non-DB exceptions', async () => {
 		vi.resetModules();
 
@@ -301,17 +401,17 @@ describe('Asset endpoint error classification', () => {
 		}));
 
 		const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const { GET } = await import('../../routes/assets/[id]/+server');
+		const { GET } = await import('../../routes/assets/[assetId]/+server');
 
 		const res503 = await GET({
-			params: { id: '00000000-0000-0000-0000-000000000001' }
+			params: { assetId: '00000000-0000-0000-0000-000000000001' }
 		} as Parameters<typeof GET>[0]);
 		expect(res503.status).toBe(503);
 		expect(res503.headers.get('Cache-Control')).toBe('private, no-store');
 		expect(res503.headers.get('X-Content-Type-Options')).toBe('nosniff');
 
 		const res500 = await GET({
-			params: { id: '00000000-0000-0000-0000-000000000001' }
+			params: { assetId: '00000000-0000-0000-0000-000000000001' }
 		} as Parameters<typeof GET>[0]);
 		expect(res500.status).toBe(500);
 		expect(res500.headers.get('Cache-Control')).toBe('private, no-store');

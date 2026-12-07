@@ -40,7 +40,7 @@ function isDatabaseUnavailableError(err: unknown): boolean {
 }
 
 export const GET: RequestHandler = async (event) => {
-	const parsed = v.safeParse(UuidSchema, event.params.id);
+	const parsed = v.safeParse(UuidSchema, event.params.assetId);
 	if (!parsed.success) {
 		return new Response('Not found', {
 			status: 404,

@@ -12,9 +12,10 @@ import {
 	type SubmissionStore
 } from '$lib/submissions';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { assetsTable, submissionsTable } from './schema';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { submissionsTable } from './schema';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDatabase } from './postgres';
+import { PostgresAssetStore, type PostgresDbExecutor } from './assetStore';
 import { generateEditTokenSecret, hashEditToken } from '$lib/server/tokens';
 
 /** Possible results of an update operation. */
@@ -41,14 +42,18 @@ const SUBMISSION_RECORD_COLUMNS = {
 export class PostgresSubmissionStore implements SubmissionStore {
 	/** Backing database */
 	#db: PostgresJsDatabase;
+	/** Transaction-aware asset storage */
+	#assetStore: PostgresAssetStore;
 
 	/**
 	 * Creates a new instance.
 	 *
 	 * @param db A database to use instead of the standard one
+	 * @param assetStore Optional asset store instance sharing the same database
 	 */
-	constructor(db?: PostgresJsDatabase) {
+	constructor(db?: PostgresJsDatabase, assetStore?: PostgresAssetStore) {
 		this.#db = db ?? getDatabase();
+		this.#assetStore = assetStore ?? new PostgresAssetStore(this.#db);
 	}
 
 	async addSubmission(data: SubmissionData): Promise<readonly [id: string, token: string]> {
@@ -202,23 +207,10 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	 * via `photo` or `userProfilePic`.
 	 */
 	async #deleteUnreferencedAssets(
-		tx: Parameters<Parameters<PostgresJsDatabase['transaction']>[0]>[0],
+		tx: PostgresDbExecutor,
 		candidateIds: (string | null | undefined)[]
 	): Promise<void> {
-		for (const assetId of candidateIds) {
-			if (!assetId) continue;
-			const [stillReferenced] = await tx
-				.select({ id: submissionsTable.id })
-				.from(submissionsTable)
-				.where(
-					or(eq(submissionsTable.photo, assetId), eq(submissionsTable.userProfilePic, assetId))
-				)
-				.limit(1);
-
-			if (!stillReferenced) {
-				await tx.delete(assetsTable).where(eq(assetsTable.id, assetId));
-			}
-		}
+		await this.#assetStore.deleteUnreferencedAssets(tx, candidateIds);
 	}
 
 	async deleteSubmission(id: string): Promise<Submission | undefined> {
@@ -266,24 +258,11 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		const tokenHash = hashEditToken(token);
 
 		return await this.#db.transaction(async (tx) => {
-			const [photoRow] = await tx
-				.insert(assetsTable)
-				.values({
-					mimeType: payload.photoAsset.mimeType,
-					data: payload.photoAsset.data
-				})
-				.returning({ id: assetsTable.id });
+			const photoId = await this.#assetStore.insertAsset(tx, payload.photoAsset);
 
 			let profilePicId: string | undefined;
 			if (payload.profilePicAsset) {
-				const [avatarRow] = await tx
-					.insert(assetsTable)
-					.values({
-						mimeType: payload.profilePicAsset.mimeType,
-						data: payload.profilePicAsset.data
-					})
-					.returning({ id: assetsTable.id });
-				profilePicId = avatarRow.id;
+				profilePicId = await this.#assetStore.insertAsset(tx, payload.profilePicAsset);
 			}
 
 			const [result] = await tx
@@ -291,7 +270,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				.values({
 					tokenHash,
 					message: payload.message,
-					photo: photoRow.id,
+					photo: photoId,
 					userName: payload.user.name,
 					userProfilePic: profilePicId,
 					userCountry: payload.user.country,
@@ -339,29 +318,15 @@ export class PostgresSubmissionStore implements SubmissionStore {
 			let nextPhotoId = existing.photo;
 			let oldPhotoId: string | undefined;
 			if (payload.photoAsset) {
-				const [newPhoto] = await tx
-					.insert(assetsTable)
-					.values({
-						mimeType: payload.photoAsset.mimeType,
-						data: payload.photoAsset.data
-					})
-					.returning({ id: assetsTable.id });
 				oldPhotoId = existing.photo;
-				nextPhotoId = newPhoto.id;
+				nextPhotoId = await this.#assetStore.insertAsset(tx, payload.photoAsset);
 			}
 
 			let nextProfilePicId = existing.userProfilePic;
 			let oldProfilePicId: string | undefined;
 			if (payload.profilePicAsset) {
-				const [newAvatar] = await tx
-					.insert(assetsTable)
-					.values({
-						mimeType: payload.profilePicAsset.mimeType,
-						data: payload.profilePicAsset.data
-					})
-					.returning({ id: assetsTable.id });
 				oldProfilePicId = existing.userProfilePic ?? undefined;
-				nextProfilePicId = newAvatar.id;
+				nextProfilePicId = await this.#assetStore.insertAsset(tx, payload.profilePicAsset);
 			}
 
 			await tx
@@ -485,57 +450,10 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	}
 
 	async getPublicAsset(assetId: string): Promise<StoredAsset | undefined> {
-		const [row] = await this.#db
-			.select({
-				id: assetsTable.id,
-				mimeType: assetsTable.mimeType,
-				data: assetsTable.data
-			})
-			.from(assetsTable)
-			.where(
-				and(
-					eq(assetsTable.id, assetId),
-					sql`EXISTS (
-						SELECT 1 FROM ${submissionsTable} s
-						WHERE s.status = 'APPROVED'
-						AND (s.photo = ${assetId} OR s."userProfilePic" = ${assetId})
-					)`
-				)
-			)
-			.limit(1);
-
-		if (!row) return undefined;
-		return {
-			id: row.id,
-			mimeType: row.mimeType,
-			data: Buffer.from(row.data)
-		};
+		return await this.#assetStore.getPublicAsset(assetId);
 	}
 
 	async getAssetForModerator(assetId: string): Promise<StoredAsset | undefined> {
-		const [row] = await this.#db
-			.select({
-				id: assetsTable.id,
-				mimeType: assetsTable.mimeType,
-				data: assetsTable.data
-			})
-			.from(assetsTable)
-			.where(
-				and(
-					eq(assetsTable.id, assetId),
-					sql`EXISTS (
-						SELECT 1 FROM ${submissionsTable} s
-						WHERE s.photo = ${assetId} OR s."userProfilePic" = ${assetId}
-					)`
-				)
-			)
-			.limit(1);
-
-		if (!row) return undefined;
-		return {
-			id: row.id,
-			mimeType: row.mimeType,
-			data: Buffer.from(row.data)
-		};
+		return await this.#assetStore.getAssetForModerator(assetId);
 	}
 }
