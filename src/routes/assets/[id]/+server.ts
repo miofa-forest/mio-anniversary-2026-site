@@ -21,9 +21,21 @@ export const GET: RequestHandler = async (event) => {
 	const store = getStore();
 	const isModerator = isModeratorAuthenticated(event);
 
-	const asset = isModerator
-		? await store.getAssetForModerator(assetId)
-		: await store.getPublicAsset(assetId);
+	let asset;
+	try {
+		asset = isModerator
+			? await store.getAssetForModerator(assetId)
+			: await store.getPublicAsset(assetId);
+	} catch (err) {
+		console.error('Asset lookup failed:', err);
+		return new Response('Service unavailable', {
+			status: 503,
+			headers: {
+				'Cache-Control': 'private, no-store',
+				'X-Content-Type-Options': 'nosniff'
+			}
+		});
+	}
 
 	if (!asset) {
 		return new Response('Not found', {
