@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
+	import { listApprovedSubmissions } from './data.remote';
 
 	interface AlbumEntry {
 		id: string | number;
@@ -253,12 +254,19 @@
 			updatePageZIndexes();
 		});
 
-		// Fetch live approved submissions from backend API
-		fetch('/api/submissions')
-			.then((res) => res.json())
-			.then((data) => {
-				if (data.success && Array.isArray(data.submissions) && data.submissions.length > 0) {
-					albumPages = data.submissions;
+		// Fetch live approved submissions from remote query
+		listApprovedSubmissions()
+			.then((rows) => {
+				if (Array.isArray(rows) && rows.length > 0) {
+					albumPages = rows.map((s, idx) => ({
+						id: s.id,
+						img: s.photoUrl,
+						caption: `#${idx + 1}`,
+						author: s.author,
+						country: s.country,
+						avatar: s.avatarUrl || '/user/m1.jpg',
+						message: s.message
+					}));
 					tick().then(() => {
 						updatePageZIndexes();
 					});

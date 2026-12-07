@@ -1,8 +1,9 @@
 import * as v from 'valibot';
-import { form, query } from '$app/server';
+import { form, getRequestEvent, query } from '$app/server';
 import {
 	ContactType,
 	getStore,
+	InvalidStatusTransition,
 	InvalidSubmissionId,
 	InvalidSubmissionToken,
 	SubmissionStatus,
@@ -13,60 +14,23 @@ import {
 	NORMALIZED_MAX_DIMENSION,
 	validateAndNormalizeImage
 } from '$lib/server/imageUpload';
+import {
+	checkTokenAttemptRateLimit,
+	decodeEditToken,
+	encodeEditToken,
+	InvalidEncodedToken
+} from '$lib/server/tokens';
+
+function getRateLimitKey(scope: string): string {
+	try {
+		const event = getRequestEvent();
+		return `${scope}:${event.getClientAddress()}`;
+	} catch {
+		return `${scope}:unknown`;
+	}
+}
 
 const AVATAR_MAX_DIMENSION = 400;
-
-/**
- * Encodes the edit token to give to the user.
- *
- * @param id The submission ID
- * @param token The auth token
- * @returns The edit token
- */
-export function encodeEditToken(id: string, token: string): string {
-	const encoded = `${id}:${token}`;
-	return Buffer.from(encoded, 'utf-8').toString('base64url');
-}
-
-/**
- * Error thrown if a token cannot be decoded.
- */
-export class InvalidEncodedToken extends Error {
-	constructor(message: string, cause?: Error) {
-		super(message, { cause });
-	}
-}
-
-/**
- * Decodes the edit token received from the user.
- *
- * @param editToken The edit token
- * @returns The submission ID and auth token
- * @throws {InvalidEncodedToken} If the token is invalid
- */
-export function decodeEditToken(editToken: string): readonly [id: string, token: string] {
-	try {
-		const decoded = Buffer.from(editToken, 'base64url').toString('utf-8');
-		const sep = decoded.indexOf(':');
-		if (sep <= 0 || sep === decoded.length - 1) {
-			throw new InvalidEncodedToken('Malformed edit token');
-		}
-		const id = decoded.slice(0, sep);
-		const token = decoded.slice(sep + 1);
-		if (!id || !token) {
-			throw new InvalidEncodedToken('Missing submission ID or auth token');
-		}
-		return [id, token];
-	} catch (error) {
-		if (error instanceof InvalidEncodedToken) {
-			throw error;
-		}
-		if (error instanceof Error) {
-			throw new InvalidEncodedToken(error.message, error);
-		}
-		throw new InvalidEncodedToken('Unknown token error');
-	}
-}
 
 const OptionalTrimmedString = (max: number) =>
 	v.optional(
@@ -179,6 +143,46 @@ export const newSubmission = form(
 );
 
 /**
+ * Public form: looks up a fan's own submission using their edit token.
+ * Rate-limited; never returns the edit token or exposes unapproved assets.
+ */
+export const lookupSubmission = form(
+	v.object({
+		editToken: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200))
+	}),
+	async ({ editToken }) => {
+		if (!checkTokenAttemptRateLimit(getRateLimitKey('lookup'))) {
+			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
+		}
+		try {
+			const [id, token] = decodeEditToken(editToken);
+			const sub = await getStore().getSubmissionByToken(id, token);
+			if (!sub) {
+				return { success: false as const, error: 'Invalid edit token.' };
+			}
+			return {
+				success: true as const,
+				submission: {
+					id: sub.id,
+					status: sub.status,
+					displayName: sub.data.user.name || '',
+					country: sub.data.user.country || '',
+					contactType: sub.data.user.contact?.type || '',
+					contactInfo: sub.data.user.contact?.info || '',
+					message: sub.data.message,
+					photoUrl:
+						sub.status === SubmissionStatus.APPROVED ? `/assets/${sub.data.photo}` : undefined,
+					submittedAt: sub.submittedAt.toISOString(),
+					updatedAt: sub.updatedAt.toISOString()
+				}
+			};
+		} catch {
+			return { success: false as const, error: 'Invalid edit token.' };
+		}
+	}
+);
+
+/**
  * Public form: edits an existing submission using its edit token and resets status to PENDING.
  */
 export const editSubmission = form(
@@ -191,6 +195,9 @@ export const editSubmission = form(
 		})
 	]),
 	async (input) => {
+		if (!checkTokenAttemptRateLimit(getRateLimitKey('edit'))) {
+			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
+		}
 		try {
 			const [id, token] = decodeEditToken(input.editToken);
 
@@ -231,7 +238,7 @@ export const editSubmission = form(
 			) {
 				return { success: false as const, error: 'Invalid edit token.' };
 			}
-			if (err instanceof ImageValidationError) {
+			if (err instanceof InvalidStatusTransition || err instanceof ImageValidationError) {
 				return { success: false as const, error: err.message };
 			}
 			console.error('Submission edit failed:', err);
@@ -248,6 +255,9 @@ export const withdrawSubmission = form(
 		editToken: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200))
 	}),
 	async ({ editToken }) => {
+		if (!checkTokenAttemptRateLimit(getRateLimitKey('withdraw'))) {
+			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
+		}
 		try {
 			const [id, token] = decodeEditToken(editToken);
 			await getStore().withdrawSubmission(id, token);
@@ -259,6 +269,9 @@ export const withdrawSubmission = form(
 				err instanceof InvalidSubmissionToken
 			) {
 				return { success: false as const, error: 'Invalid edit token.' };
+			}
+			if (err instanceof InvalidStatusTransition) {
+				return { success: false as const, error: err.message };
 			}
 			console.error('Submission withdrawal failed:', err);
 			return { success: false as const, error: 'Failed to withdraw submission.' };

@@ -1,5 +1,6 @@
 import {
 	ContactType,
+	InvalidStatusTransition,
 	InvalidSubmissionId,
 	InvalidSubmissionToken,
 	SubmissionStatus,
@@ -14,30 +15,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { assetsTable, submissionsTable } from './schema';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { getDatabase } from './postgres';
-import { isPowerOfTwo } from '$lib/utils';
-
-const TOKEN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-if (!isPowerOfTwo(TOKEN_CHARSET.length)) {
-	// The charset length must be a power of 2 to avoid bias from the modulo
-	// i.e. every possible character must map to an equal amount of possible generated
-	// numbers to keep the probability distribution even
-	throw Error('Token charset length is not a power of 2');
-}
-
-/**
- * Securely generates a new token.
- *
- * @returns The generated token
- */
-function generateToken(): string {
-	const randomValues = new Uint8Array(20);
-	// Generate random values
-	crypto.getRandomValues(randomValues);
-	// Map each value to a character
-	const characters = randomValues.map((v) => TOKEN_CHARSET.charCodeAt(v % TOKEN_CHARSET.length));
-	// Merge into a string
-	return String.fromCharCode(...characters);
-}
+import { generateEditTokenSecret, hashEditToken } from '$lib/server/tokens';
 
 /** Possible results of an update operation. */
 type UpdateStatus = 'UPDATED' | 'MISMATCH' | 'NOT_FOUND';
@@ -74,12 +52,13 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	}
 
 	async addSubmission(data: SubmissionData): Promise<readonly [id: string, token: string]> {
-		const token = generateToken();
+		const token = generateEditTokenSecret();
+		const tokenHash = hashEditToken(token);
 
 		const [result] = await this.#db
 			.insert(submissionsTable)
 			.values({
-				tokenHash: sql`crypt(${token}, gen_salt('bf'))`,
+				tokenHash,
 				message: data.message,
 				photo: data.photo,
 				userName: data.user.name,
@@ -96,6 +75,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	}
 
 	async editSubmission(id: string, token: string, data: SubmissionData): Promise<void> {
+		const presentedHash = hashEditToken(token);
 		const target = this.#db.$with('target').as(
 			this.#db
 				.select({
@@ -123,7 +103,8 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				.where(
 					and(
 						eq(submissionsTable.id, id),
-						eq(submissionsTable.tokenHash, sql`crypt(${token}, ${submissionsTable.tokenHash})`)
+						eq(submissionsTable.tokenHash, presentedHash),
+						sql`${submissionsTable.status} != 'WITHDRAWN'`
 					)
 				)
 				.returning({ id: submissionsTable.id })
@@ -281,7 +262,8 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	async addSubmissionWithAssets(
 		payload: SubmissionAssetPayload & { readonly photoAsset: AssetUploadInput }
 	): Promise<readonly [id: string, token: string]> {
-		const token = generateToken();
+		const token = generateEditTokenSecret();
+		const tokenHash = hashEditToken(token);
 
 		return await this.#db.transaction(async (tx) => {
 			const [photoRow] = await tx
@@ -307,7 +289,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 			const [result] = await tx
 				.insert(submissionsTable)
 				.values({
-					tokenHash: sql`crypt(${token}, gen_salt('bf'))`,
+					tokenHash,
 					message: payload.message,
 					photo: photoRow.id,
 					userName: payload.user.name,
@@ -327,14 +309,16 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		token: string,
 		payload: SubmissionAssetPayload
 	): Promise<void> {
+		const presentedHash = hashEditToken(token);
+
 		await this.#db.transaction(async (tx) => {
 			const [existing] = await tx
 				.select({
 					id: submissionsTable.id,
+					status: submissionsTable.status,
 					tokenHash: submissionsTable.tokenHash,
 					photo: submissionsTable.photo,
-					userProfilePic: submissionsTable.userProfilePic,
-					matched: sql<boolean>`${submissionsTable.tokenHash} = crypt(${token}, ${submissionsTable.tokenHash})`
+					userProfilePic: submissionsTable.userProfilePic
 				})
 				.from(submissionsTable)
 				.where(eq(submissionsTable.id, id))
@@ -344,8 +328,12 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				throw new InvalidSubmissionId();
 			}
 
-			if (!existing.matched) {
+			if (existing.tokenHash !== presentedHash) {
 				throw new InvalidSubmissionToken();
+			}
+
+			if (existing.status === SubmissionStatus.WITHDRAWN) {
+				throw new InvalidStatusTransition('Withdrawn submissions cannot be edited.');
 			}
 
 			let nextPhotoId = existing.photo;
@@ -395,52 +383,79 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		});
 	}
 
-	async withdrawSubmission(id: string, token: string): Promise<void> {
-		const target = this.#db
-			.$with('target')
-			.as(
-				this.#db
-					.select({ id: submissionsTable.id })
-					.from(submissionsTable)
-					.where(eq(submissionsTable.id, id))
-					.for('update')
-			);
+	async getSubmissionByToken(id: string, token: string): Promise<Submission | undefined> {
+		const presentedHash = hashEditToken(token);
+		const [row] = await this.#db
+			.select(SUBMISSION_RECORD_COLUMNS)
+			.from(submissionsTable)
+			.where(and(eq(submissionsTable.id, id), eq(submissionsTable.tokenHash, presentedHash)))
+			.limit(1);
 
-		const updated = this.#db.$with('updated').as(
-			this.#db
+		if (!row) {
+			return undefined;
+		}
+
+		return {
+			id: row.id,
+			submittedAt: row.submittedAt,
+			updatedAt: row.updatedAt,
+			status: row.status as SubmissionStatus,
+			data: {
+				user: {
+					name: row.userName ?? undefined,
+					profilePic: row.userProfilePic ?? undefined,
+					contact:
+						row.userContactType && row.userContactInfo
+							? {
+									type: row.userContactType as ContactType,
+									info: row.userContactInfo
+								}
+							: undefined,
+					country: row.userCountry ?? undefined
+				},
+				message: row.message,
+				photo: row.photo
+			}
+		};
+	}
+
+	async withdrawSubmission(id: string, token: string): Promise<void> {
+		const presentedHash = hashEditToken(token);
+
+		await this.#db.transaction(async (tx) => {
+			const [existing] = await tx
+				.select({
+					id: submissionsTable.id,
+					status: submissionsTable.status,
+					tokenHash: submissionsTable.tokenHash
+				})
+				.from(submissionsTable)
+				.where(eq(submissionsTable.id, id))
+				.for('update');
+
+			if (!existing) {
+				throw new InvalidSubmissionId();
+			}
+
+			if (existing.tokenHash !== presentedHash) {
+				throw new InvalidSubmissionToken();
+			}
+
+			if (
+				existing.status !== SubmissionStatus.PENDING &&
+				existing.status !== SubmissionStatus.APPROVED
+			) {
+				throw new InvalidStatusTransition('Only pending or approved submissions can be withdrawn.');
+			}
+
+			await tx
 				.update(submissionsTable)
 				.set({
 					updatedAt: sql`now()`,
 					status: 'WITHDRAWN'
 				})
-				.where(
-					and(
-						eq(submissionsTable.id, id),
-						eq(submissionsTable.tokenHash, sql`crypt(${token}, ${submissionsTable.tokenHash})`)
-					)
-				)
-				.returning({ id: submissionsTable.id })
-		);
-
-		const [{ result }] = await this.#db
-			.with(target, updated)
-			.select({
-				result: sql<UpdateStatus>`
-                    CASE
-                    WHEN EXISTS (SELECT 1 FROM ${updated}) THEN 'UPDATED'
-                    WHEN EXISTS (SELECT 1 FROM ${target})  THEN 'MISMATCH'
-                    ELSE 'NOT_FOUND'
-                    END
-                `
-			})
-			.from(sql`(SELECT 1) AS dummy`);
-
-		if (result === 'NOT_FOUND') {
-			throw new InvalidSubmissionId();
-		}
-		if (result === 'MISMATCH') {
-			throw new InvalidSubmissionToken();
-		}
+				.where(eq(submissionsTable.id, id));
+		});
 	}
 
 	async updateStatus(id: string, status: SubmissionStatus): Promise<void> {
@@ -494,7 +509,15 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				data: assetsTable.data
 			})
 			.from(assetsTable)
-			.where(eq(assetsTable.id, assetId))
+			.where(
+				and(
+					eq(assetsTable.id, assetId),
+					sql`EXISTS (
+						SELECT 1 FROM ${submissionsTable} s
+						WHERE s.photo = ${assetId} OR s."userProfilePic" = ${assetId}
+					)`
+				)
+			)
 			.limit(1);
 
 		if (!row) return undefined;

@@ -1,19 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { deleteSubmission, listSubmissions, setSubmissionStatus } from './data.remote';
 
 	interface SubmissionItem {
 		id: string;
 		submittedAt: string;
 		updatedAt: string;
-		status: 'PENDING' | 'APPROVED' | 'DENIED';
-		moderatedBy?: string;
+		status: 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN';
 		user: {
 			name?: string;
 			profilePic?: string;
 			country?: string;
-			username?: string;
 			contact?: {
 				type: string;
 				info: string;
@@ -21,13 +19,6 @@
 		};
 		message: string;
 		photo: string;
-	}
-
-	interface Counts {
-		total: number;
-		pending: number;
-		approved: number;
-		denied: number;
 	}
 
 	// Authentication state
@@ -42,9 +33,27 @@
 
 	// Dashboard state
 	let submissions = $state<SubmissionItem[]>([]);
-	let counts = $state<Counts>({ total: 0, pending: 0, approved: 0, denied: 0 });
-	let currentFilter = $state<'ALL' | 'PENDING' | 'APPROVED' | 'DENIED'>('ALL');
+	let counts = $derived({
+		total: submissions.length,
+		pending: submissions.filter((s) => s.status === 'PENDING').length,
+		approved: submissions.filter((s) => s.status === 'APPROVED').length,
+		denied: submissions.filter((s) => s.status === 'DENIED').length,
+		withdrawn: submissions.filter((s) => s.status === 'WITHDRAWN').length
+	});
+	let currentFilter = $state<'ALL' | 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN'>('ALL');
 	let searchQuery = $state('');
+	let filteredSubmissions = $derived.by(() => {
+		const q = searchQuery.toLowerCase().trim();
+		return submissions.filter((s) => {
+			if (currentFilter !== 'ALL' && s.status !== currentFilter) return false;
+			if (!q) return true;
+			const name = (s.user.name || '').toLowerCase();
+			const country = (s.user.country || '').toLowerCase();
+			const contact = (s.user.contact?.info || '').toLowerCase();
+			const message = (s.message || '').toLowerCase();
+			return name.includes(q) || country.includes(q) || contact.includes(q) || message.includes(q);
+		});
+	});
 	let isLoading = $state(false);
 	let errorMessage = $state('');
 	let actionMessage = $state('');
@@ -117,7 +126,6 @@
 			isAuthenticated = false;
 			currentUser = null;
 			submissions = [];
-			counts = { total: 0, pending: 0, approved: 0, denied: 0 };
 		}
 	}
 
@@ -125,102 +133,35 @@
 		isLoading = true;
 		errorMessage = '';
 		try {
-			const params = new SvelteURLSearchParams();
-			if (currentFilter !== 'ALL') {
-				params.set('status', currentFilter);
-			}
-			if (searchQuery.trim()) {
-				params.set('search', searchQuery.trim());
-			}
-
-			const res = await fetch(`/api/moderator/submissions?${params.toString()}`);
-			if (res.status === 401) {
-				isAuthenticated = false;
-				return;
-			}
-
-			const data = await res.json();
-
-			if (data.success) {
-				submissions = data.submissions;
-				counts = data.counts;
-			} else {
-				errorMessage = data.error || 'Failed to load submissions';
-			}
+			const query = listSubmissions();
+			await query.refresh();
+			const raw = await query;
+			submissions = raw.map((s) => ({
+				id: s.id,
+				submittedAt:
+					s.submittedAt instanceof Date ? s.submittedAt.toISOString() : String(s.submittedAt),
+				updatedAt: s.updatedAt instanceof Date ? s.updatedAt.toISOString() : String(s.updatedAt),
+				status: s.status,
+				user: {
+					name: s.data.user.name,
+					profilePic: s.data.user.profilePic ? `/assets/${s.data.user.profilePic}` : undefined,
+					country: s.data.user.country,
+					contact: s.data.user.contact
+						? { type: s.data.user.contact.type, info: s.data.user.contact.info }
+						: undefined
+				},
+				message: s.data.message,
+				photo: `/assets/${s.data.photo}`
+			}));
 		} catch {
-			errorMessage = 'Could not connect to submission API server';
+			errorMessage = 'Could not load submissions. Please ensure you are signed in as staff.';
 		} finally {
 			isLoading = false;
 		}
 	}
 
-	function setFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'DENIED') {
+	function setFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN') {
 		currentFilter = filter;
-		loadSubmissions();
-	}
-
-	function handleSearchInput() {
-		loadSubmissions();
-	}
-
-	async function updateStatus(id: string, newStatus: 'APPROVED' | 'DENIED') {
-		isActionPending = true;
-		actionMessage = '';
-		try {
-			const res = await fetch('/api/moderator/submissions', {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id, status: newStatus })
-			});
-
-			if (res.status === 401) {
-				isAuthenticated = false;
-				return;
-			}
-
-			const data = await res.json();
-			if (data.success) {
-				actionMessage = `Submission marked as ${newStatus}`;
-				await loadSubmissions();
-			} else {
-				errorMessage = data.error || 'Failed to update status';
-			}
-		} catch {
-			errorMessage = 'Failed to execute status change';
-		} finally {
-			isActionPending = false;
-		}
-	}
-
-	async function confirmDelete() {
-		if (!deleteModalItem) return;
-		isActionPending = true;
-		actionMessage = '';
-		try {
-			const res = await fetch('/api/moderator/submissions', {
-				method: 'DELETE',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id: deleteModalItem.id })
-			});
-
-			if (res.status === 401) {
-				isAuthenticated = false;
-				return;
-			}
-
-			const data = await res.json();
-			if (data.success) {
-				actionMessage = 'Submission deleted';
-				deleteModalItem = null;
-				await loadSubmissions();
-			} else {
-				errorMessage = data.error || 'Failed to delete submission';
-			}
-		} catch {
-			errorMessage = 'Server error deleting submission';
-		} finally {
-			isActionPending = false;
-		}
 	}
 
 	function formatDate(isoString: string): string {
@@ -430,22 +371,29 @@
 				>
 					Denied ({counts.denied})
 				</button>
+				<button
+					type="button"
+					class="tab-btn"
+					class:active={currentFilter === 'WITHDRAWN'}
+					onclick={() => setFilter('WITHDRAWN')}
+				>
+					Withdrawn ({counts.withdrawn})
+				</button>
 			</div>
 
 			<!-- SEARCH INPUT -->
 			<div class="search-box">
 				<input
 					type="text"
-					placeholder="Search by name, country, username, contact..."
+					placeholder="Search by name, country, contact, message..."
 					bind:value={searchQuery}
-					oninput={handleSearchInput}
 				/>
 				{#if searchQuery}
 					<button
+						type="button"
 						class="clear-search-btn"
 						onclick={() => {
 							searchQuery = '';
-							loadSubmissions();
 						}}>&times;</button
 					>
 				{/if}
@@ -458,7 +406,7 @@
 				<div class="empty-state">
 					<p>Loading entries...</p>
 				</div>
-			{:else if submissions.length === 0}
+			{:else if filteredSubmissions.length === 0}
 				<div class="empty-state">
 					<p>No submissions found matching the current filter or search criteria.</p>
 				</div>
@@ -468,7 +416,7 @@
 						<tr>
 							<th>Photo / Image</th>
 							<th>Submitter & Region</th>
-							<th>Private ID / Contact</th>
+							<th>Contact</th>
 							<th>Anniversary Message</th>
 							<th>Date</th>
 							<th>Status</th>
@@ -476,7 +424,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each submissions as sub (sub.id)}
+						{#each filteredSubmissions as sub (sub.id)}
 							<tr class="status-row-{sub.status.toLowerCase()}">
 								<!-- 1. PHOTO THUMBNAIL -->
 								<td class="photo-cell">
@@ -494,11 +442,13 @@
 								<!-- 2. SUBMITTER & REGION -->
 								<td class="user-cell">
 									<div class="user-row">
-										<img
-											src={sub.user.profilePic || '/user/m1.jpg'}
-											alt="Avatar"
-											class="table-avatar"
-										/>
+										{#if sub.user.profilePic}
+											<img src={sub.user.profilePic} alt="Avatar" class="table-avatar" />
+										{:else}
+											<span class="table-avatar avatar-fallback" aria-hidden="true">
+												{(sub.user.name || 'M').slice(0, 1).toUpperCase()}
+											</span>
+										{/if}
 										<div>
 											<div class="user-name">{sub.user.name || 'Anonymous Miofa'}</div>
 											<div class="user-country">{sub.user.country || 'Unknown'}</div>
@@ -506,15 +456,16 @@
 									</div>
 								</td>
 
-								<!-- 3. PRIVATE USERNAME & CONTACT FOR VERIFICATION -->
+								<!-- 3. OPTIONAL CONTACT FOR VERIFICATION -->
 								<td class="contact-cell">
-									<div class="username-tag">
-										User: <strong>{sub.user.username || 'n/a'}</strong>
-									</div>
-									<div class="contact-tag">
-										<span class="contact-type">[{sub.user.contact?.type || 'CONTACT'}]</span>
-										<span class="contact-info">{sub.user.contact?.info || 'None'}</span>
-									</div>
+									{#if sub.user.contact}
+										<div class="contact-tag">
+											<span class="contact-type">[{sub.user.contact.type}]</span>
+											<span class="contact-info">{sub.user.contact.info}</span>
+										</div>
+									{:else}
+										<span class="contact-info">None</span>
+									{/if}
 								</td>
 
 								<!-- 4. MESSAGE -->
@@ -532,34 +483,81 @@
 									<span class="status-badge badge-{sub.status.toLowerCase()}">
 										{sub.status}
 									</span>
-									{#if sub.moderatedBy}
-										<div class="moderated-by-label">by @{sub.moderatedBy}</div>
-									{/if}
 								</td>
 
 								<!-- 7. ACTIONS -->
 								<td class="actions-cell">
 									<div class="action-buttons">
-										{#if sub.status !== 'APPROVED'}
-											<button
-												type="button"
-												class="btn-action btn-approve"
-												onclick={() => updateStatus(sub.id, 'APPROVED')}
-												disabled={isActionPending}
+										{#if sub.status !== 'APPROVED' && sub.status !== 'WITHDRAWN'}
+											<form
+												{...setSubmissionStatus
+													.for(`approve-${sub.id}`)
+													.enhance(async ({ submit }) => {
+														isActionPending = true;
+														actionMessage = '';
+														errorMessage = '';
+														try {
+															await submit();
+															const res = setSubmissionStatus.for(`approve-${sub.id}`).result;
+															if (res?.success) {
+																actionMessage = 'Submission marked as APPROVED';
+																await loadSubmissions();
+															} else {
+																errorMessage = res?.error || 'Failed to approve submission';
+															}
+														} catch {
+															errorMessage = 'Failed to execute status change';
+														} finally {
+															isActionPending = false;
+														}
+													})}
 											>
-												Approve
-											</button>
+												<input type="hidden" name="id" value={sub.id} />
+												<input type="hidden" name="status" value="APPROVED" />
+												<button
+													type="submit"
+													class="btn-action btn-approve"
+													disabled={isActionPending}
+												>
+													Approve
+												</button>
+											</form>
 										{/if}
 
-										{#if sub.status !== 'DENIED'}
-											<button
-												type="button"
-												class="btn-action btn-deny"
-												onclick={() => updateStatus(sub.id, 'DENIED')}
-												disabled={isActionPending}
+										{#if sub.status !== 'DENIED' && sub.status !== 'WITHDRAWN'}
+											<form
+												{...setSubmissionStatus
+													.for(`deny-${sub.id}`)
+													.enhance(async ({ submit }) => {
+														isActionPending = true;
+														actionMessage = '';
+														errorMessage = '';
+														try {
+															await submit();
+															const res = setSubmissionStatus.for(`deny-${sub.id}`).result;
+															if (res?.success) {
+																actionMessage = 'Submission marked as DENIED';
+																await loadSubmissions();
+															} else {
+																errorMessage = res?.error || 'Failed to deny submission';
+															}
+														} catch {
+															errorMessage = 'Failed to execute status change';
+														} finally {
+															isActionPending = false;
+														}
+													})}
 											>
-												Deny
-											</button>
+												<input type="hidden" name="id" value={sub.id} />
+												<input type="hidden" name="status" value="DENIED" />
+												<button
+													type="submit"
+													class="btn-action btn-deny"
+													disabled={isActionPending}
+												>
+													Deny
+												</button>
+											</form>
 										{/if}
 
 										<button
@@ -606,7 +604,30 @@
 						This will permanently remove the entry and delete its uploaded image. This action cannot
 						be undone.
 					</p>
-					<div class="modal-buttons">
+					<form
+						class="modal-buttons"
+						{...deleteSubmission.enhance(async ({ submit }) => {
+							isActionPending = true;
+							actionMessage = '';
+							errorMessage = '';
+							try {
+								await submit();
+								const res = deleteSubmission.result;
+								if (res?.success) {
+									actionMessage = 'Submission deleted';
+									deleteModalItem = null;
+									await loadSubmissions();
+								} else {
+									errorMessage = res?.error || 'Failed to delete submission';
+								}
+							} catch {
+								errorMessage = 'Server error deleting submission';
+							} finally {
+								isActionPending = false;
+							}
+						})}
+					>
+						<input type="hidden" name="id" value={deleteModalItem.id} />
 						<button
 							type="button"
 							class="modal-btn btn-cancel"
@@ -615,15 +636,10 @@
 						>
 							Cancel
 						</button>
-						<button
-							type="button"
-							class="modal-btn btn-confirm-delete"
-							onclick={confirmDelete}
-							disabled={isActionPending}
-						>
+						<button type="submit" class="modal-btn btn-confirm-delete" disabled={isActionPending}>
 							{isActionPending ? 'Deleting...' : 'Yes, Delete Entry'}
 						</button>
-					</div>
+					</form>
 				</div>
 			</div>
 		{/if}

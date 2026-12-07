@@ -1,26 +1,29 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { compressImage, formatFileSize } from '$lib/imageCompression';
+	import { newSubmission } from '../data.remote';
 
 	let displayName = $state('');
-	let avatarInput = $state<HTMLInputElement | null>(null);
 	let avatarPreviewUrl = $state<string | null>(null);
 
 	let country = $state('');
-	let foodInput = $state<HTMLInputElement | null>(null);
 	let foodPreviewUrl = $state<string | null>(null);
 	let foodFileSizeText = $state<string>('');
 
-	let username = $state('');
-	let password = $state('');
-	let contact = $state('');
+	let contactType = $state('');
+	let contactInfo = $state('');
 	let message = $state('');
 
-	let feedbackMessage = $state('');
-	let isSuccess = $state(false);
 	let isSubmitting = $state(false);
+	let formEl = $state<HTMLFormElement | null>(null);
+	let issuedEditToken = $state<string | null>(null);
+	let tokenCopied = $state(false);
+	let errorMessage = $state('');
 
-	const defaultAvatars = ['/user/m1.jpg', '/user/m1.jpg'];
+	function formatSize(bytes: number): string {
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+	}
 
 	function handleAvatarChange(event: Event) {
 		const target = event.target as HTMLInputElement;
@@ -36,86 +39,21 @@
 		if (target.files && target.files[0]) {
 			const file = target.files[0];
 			foodPreviewUrl = URL.createObjectURL(file);
-			foodFileSizeText = `${formatFileSize(file.size)} (will be auto-optimized before upload)`;
+			foodFileSizeText = `${formatSize(file.size)} (max 5 MB, JPEG/PNG/WebP)`;
 		} else {
 			foodPreviewUrl = null;
 			foodFileSizeText = '';
 		}
 	}
 
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		isSubmitting = true;
-		feedbackMessage = 'Preparing and optimizing submission...';
-		isSuccess = false;
-
-		// Fallbacks
-		const finalDisplayName = displayName.trim() || 'Anonymous Miofa';
-		const finalMessage = message.trim() || 'Happy 8th Anniversary, Mio mama!';
-
-		const formData = new FormData();
-		formData.append('displayName', finalDisplayName);
-		formData.append('country', country.trim());
-		formData.append('username', username.trim().toLowerCase());
-		formData.append('password', password);
-		formData.append('contact', contact.trim());
-		formData.append('message', finalMessage);
-
+	async function copyEditToken() {
+		if (!issuedEditToken) return;
 		try {
-			if (avatarInput?.files?.[0]) {
-				const originalAvatar = avatarInput.files[0];
-				const optimizedAvatar = await compressImage(originalAvatar, {
-					maxWidth: 400,
-					maxHeight: 400,
-					quality: 0.85
-				});
-				formData.append('avatar', optimizedAvatar);
-			} else {
-				// Pick random default avatar
-				const randomAvatar = defaultAvatars[Math.floor(Math.random() * defaultAvatars.length)];
-				formData.append('defaultAvatarUrl', randomAvatar);
-			}
-
-			if (foodInput?.files?.[0]) {
-				feedbackMessage = 'Compressing photo for faster upload...';
-				const originalFood = foodInput.files[0];
-				const optimizedFood = await compressImage(originalFood, {
-					maxWidth: 1600,
-					maxHeight: 1600,
-					quality: 0.82
-				});
-				formData.append('foodImage', optimizedFood);
-			}
-
-			feedbackMessage = 'Uploading your entry to the anniversary archive...';
-			const res = await fetch('/api/submissions', {
-				method: 'POST',
-				body: formData
-			});
-			const result = await res.json();
-
-			if (result.success) {
-				isSuccess = true;
-				feedbackMessage = `Entry received for [${finalDisplayName}] from ${country}! Thank you for contributing to the album!`;
-				displayName = '';
-				country = '';
-				username = '';
-				password = '';
-				contact = '';
-				message = '';
-				avatarPreviewUrl = null;
-				foodPreviewUrl = null;
-				if (avatarInput) avatarInput.value = '';
-				if (foodInput) foodInput.value = '';
-			} else {
-				isSuccess = false;
-				feedbackMessage = `Submission failed: ${result.error || 'Please verify the form inputs.'}`;
-			}
+			await navigator.clipboard.writeText(issuedEditToken);
+			tokenCopied = true;
+			setTimeout(() => (tokenCopied = false), 2500);
 		} catch {
-			isSuccess = false;
-			feedbackMessage = 'Server connection error. Please try again.';
-		} finally {
-			isSubmitting = false;
+			tokenCopied = false;
 		}
 	}
 </script>
@@ -150,11 +88,43 @@
 			Anniversary commemorative book.
 		</p>
 		<p class="already-submitted-note">
-			Already submitted? Click the <strong>gear icon</strong> in the bottom-left corner to check, edit,
-			or withdraw your entry anytime.
+			Already submitted? Click the <strong>gear icon</strong> in the bottom-left corner and paste
+			your
+			<strong>Edit Token</strong> to check, edit, or withdraw your entry.
 		</p>
 
-		<form class="submission-form" onsubmit={handleSubmit}>
+		<form
+			bind:this={formEl}
+			class="submission-form"
+			enctype="multipart/form-data"
+			{...newSubmission.enhance(async ({ submit }) => {
+				isSubmitting = true;
+				errorMessage = '';
+				issuedEditToken = null;
+				try {
+					await submit();
+					const res = newSubmission.result;
+					if (res?.success) {
+						issuedEditToken = res.editToken;
+						formEl?.reset();
+						displayName = '';
+						country = '';
+						contactType = '';
+						contactInfo = '';
+						message = '';
+						avatarPreviewUrl = null;
+						foodPreviewUrl = null;
+						foodFileSizeText = '';
+					} else {
+						errorMessage = res?.error || 'Submission failed. Please verify your inputs.';
+					}
+				} catch {
+					errorMessage = 'Server connection error. Please try again.';
+				} finally {
+					isSubmitting = false;
+				}
+			})}
+		>
 			<!-- 1. NAME (OPTIONAL) -->
 			<div class="form-group">
 				<label for="display-name">
@@ -162,21 +132,27 @@
 						>(Optional &bull; Leave blank to submit as "Anonymous Miofa")</span
 					>
 				</label>
-				<input type="text" id="display-name" placeholder="e.g. Miofa1" bind:value={displayName} />
+				<input
+					type="text"
+					id="display-name"
+					name="displayName"
+					placeholder="e.g. Miofa1"
+					bind:value={displayName}
+				/>
 			</div>
 
 			<!-- 2. PROFILE PIC (OPTIONAL) -->
 			<div class="form-group">
 				<label for="avatar-input">
 					Profile Picture <span class="optional"
-						>(Optional &bull; Defaults to a random Miofa avatar)</span
+						>(Optional &bull; Defaults to a placeholder avatar)</span
 					>
 				</label>
 				<input
 					type="file"
 					id="avatar-input"
-					accept="image/*"
-					bind:this={avatarInput}
+					name="profilePic"
+					accept="image/jpeg,image/png,image/webp"
 					onchange={handleAvatarChange}
 				/>
 				{#if avatarPreviewUrl}
@@ -186,15 +162,17 @@
 				{/if}
 			</div>
 
-			<!-- 3. COUNTRY (REQUIRED) -->
+			<!-- 3. COUNTRY (OPTIONAL) -->
 			<div class="form-group">
-				<label for="country-input">Country / Region <span class="required">*</span></label>
+				<label for="country-input">
+					Country / Region <span class="optional">(Optional)</span>
+				</label>
 				<input
 					type="text"
 					id="country-input"
+					name="country"
 					placeholder="e.g. Japan, Philippines, Germany, USA"
 					bind:value={country}
-					required
 				/>
 			</div>
 
@@ -206,8 +184,8 @@
 				<input
 					type="file"
 					id="food-input"
-					accept="image/*"
-					bind:this={foodInput}
+					name="photo"
+					accept="image/jpeg,image/png,image/webp"
 					onchange={handleFoodChange}
 					required
 				/>
@@ -221,72 +199,85 @@
 				{/if}
 			</div>
 
-			<!-- 5. PRIVATE ACCOUNT KEYS (FOR EDITING LATER) -->
+			<!-- 5. OPTIONAL CONTACT INFORMATION -->
 			<div class="auth-box">
-				<span class="date">PRIVATE ACCOUNT KEYS (NOT SHOWN PUBLICLY)</span>
+				<span class="date">OPTIONAL CONTACT (NOT SHOWN PUBLICLY)</span>
 				<p class="auth-desc">
-					Save your username, password, and contact information. You will use these to edit or
-					request deletion of your entry later.
+					Optional: choose a platform and handle if moderators ever need to verify your entry.
 				</p>
 
 				<div class="form-group">
-					<label for="username-input">Username <span class="required">*</span></label>
-					<input
-						type="text"
-						id="username-input"
-						placeholder="Unique username for editing"
-						bind:value={username}
-						required
-					/>
-				</div>
-
-				<div class="form-group">
-					<label for="password-input">Password <span class="required">*</span></label>
-					<input
-						type="password"
-						id="password-input"
-						placeholder="Secret password"
-						bind:value={password}
-						required
-					/>
-				</div>
-
-				<div class="form-group">
-					<label for="contact-input"
-						>Contact for Identity Verification <span class="required">*</span></label
+					<label for="contact-type-select"
+						>Contact Platform <span class="optional">(Optional)</span></label
 					>
-					<input
-						type="text"
-						id="contact-input"
-						placeholder="Discord handle, Twitter/X @handle, or Email"
-						bind:value={contact}
-						required
-					/>
+					<select id="contact-type-select" name="contactType" bind:value={contactType}>
+						<option value="">None (do not include contact)</option>
+						<option value="TWITTER">Twitter / X</option>
+						<option value="DISCORD">Discord</option>
+						<option value="EMAIL">Email</option>
+					</select>
 				</div>
+
+				{#if contactType}
+					<div class="form-group">
+						<label for="contact-input"
+							>Contact Handle / Address <span class="required">*</span></label
+						>
+						<input
+							type="text"
+							id="contact-input"
+							name="contactInfo"
+							placeholder={contactType === 'EMAIL'
+								? 'you@example.com'
+								: contactType === 'TWITTER'
+									? '@handle'
+									: 'username'}
+							bind:value={contactInfo}
+							required
+						/>
+					</div>
+				{:else}
+					<input type="hidden" name="contactInfo" value="" />
+				{/if}
 			</div>
 
-			<!-- 6. MESSAGE (OPTIONAL) -->
+			<!-- 6. MESSAGE (REQUIRED) -->
 			<div class="form-group" style="margin-top: 25px;">
 				<label for="message-input">
-					Message / Travel Note <span class="optional"
-						>(Optional &bull; Defaults to a generic 8th anniversary greeting)</span
-					>
+					Message to Mio <span class="required">*</span>
 				</label>
 				<textarea
 					id="message-input"
+					name="message"
 					rows="4"
-					placeholder="Write your anniversary note, travel memory, or thoughts about your photo..."
-					bind:value={message}></textarea>
+					placeholder="Write your anniversary message or travel memory for Ookami Mio..."
+					bind:value={message}
+					required></textarea>
 			</div>
 
 			<button type="submit" class="primary-btn" disabled={isSubmitting}>
 				{isSubmitting ? 'Uploading...' : 'Submit to Travel Album →'}
 			</button>
 
-			{#if feedbackMessage}
-				<p class="feedback-msg" class:success-msg={isSuccess} class:error-msg={!isSuccess}>
-					{feedbackMessage}
-				</p>
+			{#if errorMessage}
+				<p class="feedback-msg error-msg">{errorMessage}</p>
+			{/if}
+
+			{#if issuedEditToken}
+				<div class="token-issued-box">
+					<h3>Submission Received! Save Your Edit Token</h3>
+					<p class="token-warning">
+						This token is shown <strong>only once</strong> and cannot be recovered from the server if
+						lost. Save it somewhere safe to edit or withdraw your submission later via the bottom-left
+						gear menu.
+					</p>
+					<div class="token-display-row">
+						<code class="token-code">{issuedEditToken}</code>
+						<button type="button" class="copy-token-btn" onclick={copyEditToken}>
+							{tokenCopied ? 'Copied!' : 'Copy Token'}
+						</button>
+					</div>
+				</div>
 			{/if}
 		</form>
 	</section>
@@ -380,5 +371,63 @@
 		background: rgba(239, 68, 68, 0.15);
 		border: 1px solid rgba(239, 68, 68, 0.4);
 		color: #fca5a5;
+	}
+	.token-issued-box {
+		margin-top: 22px;
+		padding: 18px;
+		border-radius: 10px;
+		background: rgba(34, 197, 94, 0.12);
+		border: 1px solid rgba(34, 197, 94, 0.45);
+	}
+	.token-issued-box h3 {
+		margin: 0 0 8px;
+		color: #86efac;
+		font-size: 1.05rem;
+	}
+	.token-warning {
+		margin: 0 0 12px;
+		font-size: 0.88rem;
+		color: #e2e8f0;
+		line-height: 1.45;
+	}
+	.token-display-row {
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	.token-code {
+		flex: 1;
+		min-width: 200px;
+		padding: 10px 12px;
+		background: rgba(15, 23, 42, 0.9);
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		border-radius: 6px;
+		color: #ffd700;
+		font-family: monospace;
+		font-size: 0.85rem;
+		word-break: break-all;
+		user-select: all;
+	}
+	.copy-token-btn {
+		padding: 10px 16px;
+		background: #ffd700;
+		color: #111;
+		border: none;
+		border-radius: 6px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.copy-token-btn:hover {
+		background: #f5c400;
+	}
+	select {
+		width: 100%;
+		padding: 12px 14px;
+		background: rgba(15, 23, 42, 0.8);
+		border: 1px solid rgba(255, 255, 255, 0.15);
+		border-radius: 6px;
+		color: #f8fafc;
+		font-size: 0.95rem;
 	}
 </style>

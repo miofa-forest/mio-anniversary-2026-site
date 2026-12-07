@@ -1,18 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { compressImage, formatFileSize } from '$lib/imageCompression';
+	import { editSubmission, lookupSubmission, withdrawSubmission } from '../../routes/data.remote';
 
 	interface FanSubmission {
 		id: string;
-		status: 'PENDING' | 'APPROVED' | 'DENIED';
+		status: 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN';
 		displayName: string;
-		username: string;
 		country: string;
-		contact: string;
-		photo: string;
-		avatar: string;
+		contactType: string;
+		contactInfo: string;
 		message: string;
+		photoUrl?: string;
 		submittedAt: string;
 		updatedAt: string;
 	}
@@ -25,13 +24,10 @@
 	let isOpen = $state(false);
 	let activeTab = $state<'fan' | 'staff'>('fan');
 
-	// Fan state
-	let fanChecking = $state(false);
-	let fanAuthenticated = $state(false);
+	// Fan token state
 	let fanSubmission = $state<FanSubmission | null>(null);
-	let fanUsername = $state('');
-	let fanPassword = $state('');
-	let fanShowPassword = $state(false);
+	let fanEditToken = $state('');
+	let fanShowToken = $state(false);
 	let fanLoading = $state(false);
 	let fanError = $state('');
 	let fanFeedback = $state('');
@@ -40,13 +36,14 @@
 	let isEditing = $state(false);
 	let editDisplayName = $state('');
 	let editCountry = $state('');
+	let editContactType = $state('');
+	let editContactInfo = $state('');
 	let editMessage = $state('');
-	let editPhotoFile = $state<File | null>(null);
 	let editPhotoPreview = $state<string | null>(null);
 	let editFileSizeText = $state('');
 	let isSaving = $state(false);
 
-	// Fan delete confirmation
+	// Fan withdraw confirmation
 	let showWithdrawConfirm = $state(false);
 	let isWithdrawing = $state(false);
 
@@ -61,29 +58,10 @@
 	let staffError = $state('');
 
 	onMount(() => {
-		checkSessions();
+		checkStaffSession();
 	});
 
-	async function checkSessions() {
-		// 1. Check Fan session
-		fanChecking = true;
-		try {
-			const res = await fetch('/api/submissions/manage');
-			const data = await res.json();
-			if (data.authenticated && data.submission) {
-				fanAuthenticated = true;
-				fanSubmission = data.submission;
-			} else {
-				fanAuthenticated = false;
-				fanSubmission = null;
-			}
-		} catch {
-			fanAuthenticated = false;
-		} finally {
-			fanChecking = false;
-		}
-
-		// 2. Check Staff session
+	async function checkStaffSession() {
 		staffChecking = true;
 		try {
 			const res = await fetch('/api/moderator/auth');
@@ -102,152 +80,42 @@
 		}
 	}
 
-	async function loginFan(event: SubmitEvent) {
-		event.preventDefault();
-		if (!fanUsername.trim() || !fanPassword.trim()) return;
-
-		fanLoading = true;
+	function clearFanTokenSession() {
+		fanSubmission = null;
+		fanEditToken = '';
+		isEditing = false;
+		showWithdrawConfirm = false;
 		fanError = '';
-		fanFeedback = '';
-
-		try {
-			const res = await fetch('/api/submissions/manage', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					username: fanUsername.trim(),
-					password: fanPassword
-				})
-			});
-			const data = await res.json();
-
-			if (data.success && data.submission) {
-				fanAuthenticated = true;
-				fanSubmission = data.submission;
-				fanPassword = '';
-				isEditing = false;
-			} else {
-				fanError = data.error || 'Invalid submission credentials';
-			}
-		} catch {
-			fanError = 'Connection failed. Please try again.';
-		} finally {
-			fanLoading = false;
-		}
-	}
-
-	async function logoutFan() {
-		try {
-			await fetch('/api/submissions/manage?action=logout', { method: 'DELETE' });
-		} catch {
-			// ignore
-		} finally {
-			fanAuthenticated = false;
-			fanSubmission = null;
-			isEditing = false;
-			showWithdrawConfirm = false;
-		}
 	}
 
 	function startEditing() {
 		if (!fanSubmission) return;
 		editDisplayName = fanSubmission.displayName;
 		editCountry = fanSubmission.country;
+		editContactType = fanSubmission.contactType;
+		editContactInfo = fanSubmission.contactInfo;
 		editMessage = fanSubmission.message;
-		editPhotoFile = null;
 		editPhotoPreview = null;
 		editFileSizeText = '';
+		fanError = '';
 		isEditing = true;
+	}
+
+	function formatSize(bytes: number): string {
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 	}
 
 	function handleEditPhotoChange(event: Event) {
 		const target = event.target as HTMLInputElement;
 		if (target.files && target.files[0]) {
 			const file = target.files[0];
-			editPhotoFile = file;
 			editPhotoPreview = URL.createObjectURL(file);
-			editFileSizeText = `${formatFileSize(file.size)} (will be auto-optimized)`;
+			editFileSizeText = `${formatSize(file.size)} (max 5 MB, JPEG/PNG/WebP)`;
 		} else {
-			editPhotoFile = null;
 			editPhotoPreview = null;
 			editFileSizeText = '';
-		}
-	}
-
-	async function saveFanEdits(event: SubmitEvent) {
-		event.preventDefault();
-		if (!fanSubmission) return;
-
-		isSaving = true;
-		fanError = '';
-		fanFeedback = 'Saving updates...';
-
-		try {
-			const formData = new FormData();
-			formData.append('displayName', editDisplayName.trim());
-			formData.append('country', editCountry.trim());
-			formData.append('message', editMessage.trim());
-
-			if (editPhotoFile) {
-				fanFeedback = 'Optimizing new photo...';
-				const optimized = await compressImage(editPhotoFile, {
-					maxWidth: 1600,
-					maxHeight: 1600,
-					quality: 0.82
-				});
-				formData.append('foodImage', optimized);
-			}
-
-			fanFeedback = 'Updating entry...';
-			const res = await fetch('/api/submissions/manage', {
-				method: 'PATCH',
-				body: formData
-			});
-			const data = await res.json();
-
-			if (data.success && data.submission) {
-				fanSubmission = data.submission;
-				isEditing = false;
-				fanFeedback = 'Entry successfully updated.';
-				setTimeout(() => {
-					fanFeedback = '';
-				}, 4000);
-			} else {
-				fanError = data.error || 'Failed to update entry';
-			}
-		} catch {
-			fanError = 'Connection failed while updating.';
-		} finally {
-			isSaving = false;
-		}
-	}
-
-	async function confirmWithdraw() {
-		if (!fanSubmission) return;
-
-		isWithdrawing = true;
-		fanError = '';
-
-		try {
-			const res = await fetch('/api/submissions/manage', { method: 'DELETE' });
-			const data = await res.json();
-
-			if (data.success) {
-				fanAuthenticated = false;
-				fanSubmission = null;
-				showWithdrawConfirm = false;
-				isEditing = false;
-				fanFeedback = 'Your entry has been withdrawn from the archive.';
-				setTimeout(() => {
-					fanFeedback = '';
-				}, 5000);
-			} else {
-				fanError = data.error || 'Failed to withdraw entry';
-			}
-		} catch {
-			fanError = 'Error withdrawing entry.';
-		} finally {
-			isWithdrawing = false;
 		}
 	}
 
@@ -322,8 +190,8 @@
 				d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
 			></path>
 		</svg>
-		{#if fanAuthenticated || staffAuthenticated}
-			<span class="active-dot" title="Active session logged in"></span>
+		{#if fanSubmission || staffAuthenticated}
+			<span class="active-dot" title="Active session loaded"></span>
 		{/if}
 	</button>
 </div>
@@ -366,7 +234,7 @@
 					onclick={() => (activeTab = 'fan')}
 				>
 					My Submission
-					{#if fanAuthenticated}
+					{#if fanSubmission}
 						<span class="mini-tag">Active</span>
 					{/if}
 				</button>
@@ -386,48 +254,54 @@
 			<!-- TAB 1: FAN SUBMISSION -->
 			{#if activeTab === 'fan'}
 				<div class="tab-content">
-					{#if fanChecking}
-						<div class="tab-loading">
-							<div class="spinner"></div>
-							<p>Checking submission account...</p>
-						</div>
-					{:else if !fanAuthenticated}
-						<!-- FAN LOGIN FORM -->
+					{#if !fanSubmission}
+						<!-- FAN EDIT-TOKEN LOOKUP FORM -->
 						<div class="login-intro">
 							<p>
-								Already submitted? Enter your submission username & password to view its status,
-								edit your message, or update your photo.
+								Already submitted? Paste the <strong>Edit Token</strong> you received after submitting
+								to check its status, edit your entry, or withdraw it.
 							</p>
 						</div>
 
-						<form class="portal-form" onsubmit={loginFan}>
+						<form
+							class="portal-form"
+							{...lookupSubmission.enhance(async ({ submit }) => {
+								fanLoading = true;
+								fanError = '';
+								fanFeedback = '';
+								try {
+									await submit();
+									const res = lookupSubmission.result;
+									if (res?.success && res.submission) {
+										fanSubmission = res.submission;
+										isEditing = false;
+									} else {
+										fanError = res?.error || 'Invalid edit token.';
+									}
+								} catch {
+									fanError = 'Connection failed. Please try again.';
+								} finally {
+									fanLoading = false;
+								}
+							})}
+						>
 							<div class="form-group">
-								<label for="fan-user">Submission Username</label>
-								<input
-									type="text"
-									id="fan-user"
-									placeholder="e.g. miofa1"
-									bind:value={fanUsername}
-									required
-								/>
-							</div>
-
-							<div class="form-group">
-								<label for="fan-pass">Password</label>
+								<label for="fan-token">Edit Token</label>
 								<div class="input-with-eye">
 									<input
-										type={fanShowPassword ? 'text' : 'password'}
-										id="fan-pass"
-										placeholder="Your submission password"
-										bind:value={fanPassword}
+										type={fanShowToken ? 'text' : 'password'}
+										id="fan-token"
+										name="editToken"
+										placeholder="Paste your edit token"
+										bind:value={fanEditToken}
 										required
 									/>
 									<button
 										type="button"
 										class="eye-btn"
-										onclick={() => (fanShowPassword = !fanShowPassword)}
+										onclick={() => (fanShowToken = !fanShowToken)}
 									>
-										{fanShowPassword ? 'Hide' : 'Show'}
+										{fanShowToken ? 'Hide' : 'Show'}
 									</button>
 								</div>
 							</div>
@@ -440,23 +314,58 @@
 							{/if}
 
 							<button type="submit" class="portal-submit-btn" disabled={fanLoading}>
-								{fanLoading ? 'Signing In...' : 'Access My Submission →'}
+								{fanLoading ? 'Verifying Token...' : 'Access My Submission →'}
 							</button>
 
 							<p class="tab-hint">
+								Lost your token? Tokens are shown only once and cannot be recovered from the server.
 								Haven't submitted yet?
 								<a href={resolve('/submit')} onclick={() => (isOpen = false)}>Submit a photo here</a
 								>
 							</p>
 						</form>
-					{:else if fanSubmission}
-						<!-- AUTHENTICATED FAN DASHBOARD -->
+					{:else}
+						<!-- TOKEN-VERIFIED FAN DASHBOARD -->
 						{#if isEditing}
 							<!-- EDIT MODE -->
-							<form class="portal-form edit-form" onsubmit={saveFanEdits}>
+							<form
+								class="portal-form edit-form"
+								enctype="multipart/form-data"
+								{...editSubmission.enhance(async ({ submit }) => {
+									isSaving = true;
+									fanError = '';
+									fanFeedback = '';
+									try {
+										await submit();
+										const res = editSubmission.result;
+										if (res?.success) {
+											fanSubmission = {
+												...fanSubmission!,
+												status: 'PENDING',
+												displayName: editDisplayName.trim(),
+												country: editCountry.trim(),
+												contactType: editContactType,
+												contactInfo: editContactType ? editContactInfo.trim() : '',
+												message: editMessage.trim(),
+												photoUrl: editPhotoPreview ? undefined : fanSubmission!.photoUrl
+											};
+											isEditing = false;
+											fanFeedback = res.message || 'Submission updated and queued for review.';
+										} else {
+											fanError = res?.error || 'Failed to update submission.';
+										}
+									} catch {
+										fanError = 'Connection failed while updating.';
+									} finally {
+										isSaving = false;
+									}
+								})}
+							>
+								<input type="hidden" name="editToken" value={fanEditToken} />
+
 								<div class="edit-header">
 									<h3>Edit Your Submission</h3>
-									<p class="edit-sub">Updates will be saved to the 8th anniversary book archive.</p>
+									<p class="edit-sub">Any edit resets status to Pending for moderator re-review.</p>
 								</div>
 
 								<div class="form-group">
@@ -464,6 +373,7 @@
 									<input
 										type="text"
 										id="edit-name"
+										name="displayName"
 										placeholder="e.g. Miofa1"
 										bind:value={editDisplayName}
 									/>
@@ -474,29 +384,57 @@
 									<input
 										type="text"
 										id="edit-country"
+										name="country"
 										placeholder="e.g. Japan"
 										bind:value={editCountry}
-										required
 									/>
 								</div>
+
+								<div class="form-group">
+									<label for="edit-contact-type">Contact Platform (Optional)</label>
+									<select id="edit-contact-type" name="contactType" bind:value={editContactType}>
+										<option value="">None</option>
+										<option value="TWITTER">Twitter / X</option>
+										<option value="DISCORD">Discord</option>
+										<option value="EMAIL">Email</option>
+									</select>
+								</div>
+
+								{#if editContactType}
+									<div class="form-group">
+										<label for="edit-contact-info">Contact Handle / Address</label>
+										<input
+											type="text"
+											id="edit-contact-info"
+											name="contactInfo"
+											bind:value={editContactInfo}
+											required
+										/>
+									</div>
+								{:else}
+									<input type="hidden" name="contactInfo" value="" />
+								{/if}
 
 								<div class="form-group">
 									<label for="edit-msg">Anniversary Message</label>
 									<textarea
 										id="edit-msg"
+										name="message"
 										rows="3"
 										placeholder="Your message to Mio..."
-										bind:value={editMessage}></textarea>
+										bind:value={editMessage}
+										required></textarea>
 								</div>
 
 								<div class="form-group">
 									<label for="edit-photo">
-										Replace Photo <span class="optional">(Optional)</span>
+										Replace Photo <span class="optional">(Optional, max 5 MB)</span>
 									</label>
 									<input
 										type="file"
 										id="edit-photo"
-										accept="image/*"
+										name="photo"
+										accept="image/jpeg,image/png,image/webp"
 										onchange={handleEditPhotoChange}
 									/>
 									{#if editPhotoPreview}
@@ -535,37 +473,76 @@
 										<strong>Approved:</strong> Featured in the 8th Anniversary book!
 									{:else if fanSubmission.status === 'PENDING'}
 										<strong>Pending:</strong> Awaiting moderator verification.
+									{:else if fanSubmission.status === 'WITHDRAWN'}
+										<strong>Withdrawn:</strong> Removed from public display.
 									{:else}
 										<strong>Declined:</strong> Check message guidelines or edit entry.
 									{/if}
 								</div>
 
 								<div class="entry-preview-card">
-									<img src={fanSubmission.photo} alt="Submitted photo" class="entry-dish-thumb" />
+									{#if fanSubmission.photoUrl}
+										<img
+											src={fanSubmission.photoUrl}
+											alt="Submitted photo"
+											class="entry-dish-thumb"
+										/>
+									{:else}
+										<div class="entry-dish-thumb entry-photo-hidden">
+											<span>Hidden until approved</span>
+										</div>
+									{/if}
 									<div class="entry-details">
 										<div class="entry-author-row">
-											<img src={fanSubmission.avatar} alt="Avatar" class="entry-avatar-thumb" />
 											<div>
 												<h4 class="entry-author-name">
 													{fanSubmission.displayName || 'Anonymous Miofa'}
 												</h4>
-												<span class="entry-country">{fanSubmission.country}</span>
+												<span class="entry-country">{fanSubmission.country || 'Global'}</span>
 											</div>
 										</div>
 										<p class="entry-message">"{fanSubmission.message}"</p>
-										<span class="entry-account-tag">Account: @{fanSubmission.username}</span>
 									</div>
 								</div>
 
+								{#if fanError}
+									<div class="error-box">{fanError}</div>
+								{/if}
 								{#if fanFeedback}
 									<div class="success-box">{fanFeedback}</div>
 								{/if}
 
 								{#if showWithdrawConfirm}
-									<div class="withdraw-confirm-box">
+									<form
+										class="withdraw-confirm-box"
+										{...withdrawSubmission.enhance(async ({ submit }) => {
+											isWithdrawing = true;
+											fanError = '';
+											try {
+												await submit();
+												const res = withdrawSubmission.result;
+												if (res?.success) {
+													fanSubmission = {
+														...fanSubmission!,
+														status: 'WITHDRAWN',
+														photoUrl: undefined
+													};
+													showWithdrawConfirm = false;
+													fanFeedback = res.message || 'Entry withdrawn from publication.';
+												} else {
+													fanError = res?.error || 'Failed to withdraw entry.';
+												}
+											} catch {
+												fanError = 'Error withdrawing entry.';
+											} finally {
+												isWithdrawing = false;
+											}
+										})}
+									>
+										<input type="hidden" name="editToken" value={fanEditToken} />
 										<p>
 											<strong>Are you sure you want to withdraw this entry?</strong>
-											This will permanently delete your photo and remove it from the collection.
+											This will remove it from public display.
 										</p>
 										<div class="withdraw-actions">
 											<button
@@ -576,30 +553,29 @@
 											>
 												Cancel
 											</button>
-											<button
-												type="button"
-												class="btn-danger-confirm"
-												onclick={confirmWithdraw}
-												disabled={isWithdrawing}
-											>
+											<button type="submit" class="btn-danger-confirm" disabled={isWithdrawing}>
 												{isWithdrawing ? 'Withdrawing...' : 'Yes, Withdraw Entry'}
 											</button>
 										</div>
-									</div>
+									</form>
 								{:else}
 									<div class="entry-actions-row">
-										<button type="button" class="btn-edit" onclick={startEditing}>
-											Edit Details / Photo
-										</button>
-										<button
-											type="button"
-											class="btn-withdraw"
-											onclick={() => (showWithdrawConfirm = true)}
-										>
-											Withdraw Entry
-										</button>
-										<button type="button" class="btn-signout" onclick={logoutFan}>
-											Sign Out
+										{#if fanSubmission.status !== 'WITHDRAWN'}
+											<button type="button" class="btn-edit" onclick={startEditing}>
+												Edit Details / Photo
+											</button>
+										{/if}
+										{#if fanSubmission.status === 'PENDING' || fanSubmission.status === 'APPROVED'}
+											<button
+												type="button"
+												class="btn-withdraw"
+												onclick={() => (showWithdrawConfirm = true)}
+											>
+												Withdraw Entry
+											</button>
+										{/if}
+										<button type="button" class="btn-signout" onclick={clearFanTokenSession}>
+											Clear Token
 										</button>
 									</div>
 								{/if}
@@ -1031,6 +1007,12 @@
 		color: #fca5a5;
 	}
 
+	.banner-withdrawn {
+		background: rgba(148, 163, 184, 0.15);
+		border: 1px solid rgba(148, 163, 184, 0.35);
+		color: #cbd5e1;
+	}
+
 	.entry-preview-card {
 		background: #0f0f18;
 		border: 1px solid rgba(255, 255, 255, 0.1);
@@ -1044,6 +1026,26 @@
 		height: 180px;
 		object-fit: cover;
 		display: block;
+	}
+
+	.entry-photo-hidden {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(15, 23, 42, 0.9);
+		color: #94a3b8;
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.portal-form select {
+		width: 100%;
+		padding: 10px 12px;
+		background: #0f0f18;
+		border: 1px solid rgba(255, 255, 255, 0.15);
+		border-radius: 6px;
+		color: #f8fafc;
+		font-size: 0.92rem;
 	}
 
 	.entry-details {

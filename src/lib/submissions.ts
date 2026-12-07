@@ -130,6 +130,15 @@ export class InvalidSubmissionToken extends Error {
 }
 
 /**
+ * Error thrown if a submission operation is not permitted in its current status.
+ */
+export class InvalidStatusTransition extends Error {
+	constructor(message = 'Operation is not permitted for the current submission status') {
+		super(message);
+	}
+}
+
+/**
  * Storage for submissions.
  */
 export interface SubmissionStore {
@@ -198,6 +207,14 @@ export interface SubmissionStore {
 		token: string,
 		payload: SubmissionAssetPayload
 	): Promise<void>;
+
+	/**
+	 * Retrieves a submission if the provided edit token matches.
+	 *
+	 * @param id The submission ID
+	 * @param token The edit token
+	 */
+	getSubmissionByToken(id: string, token: string): Promise<Submission | undefined>;
 
 	/**
 	 * Marks a submission as WITHDRAWN (removed from public display while retaining moderation record).
@@ -318,6 +335,9 @@ export class TestSubmissionStore implements SubmissionStore {
 		if (token != submission.token) {
 			throw new InvalidSubmissionToken();
 		}
+		if (submission.status === SubmissionStatus.WITHDRAWN) {
+			throw new InvalidStatusTransition('Withdrawn submissions cannot be edited.');
+		}
 
 		this.#submissions[idx] = {
 			...submission,
@@ -393,6 +413,9 @@ export class TestSubmissionStore implements SubmissionStore {
 		if (token != submission.token) {
 			throw new InvalidSubmissionToken();
 		}
+		if (submission.status === SubmissionStatus.WITHDRAWN) {
+			throw new InvalidStatusTransition('Withdrawn submissions cannot be edited.');
+		}
 
 		let photoId = submission.data.photo;
 		let oldPhotoId: string | undefined;
@@ -427,16 +450,31 @@ export class TestSubmissionStore implements SubmissionStore {
 		this.#cleanupUnreferencedAssets([oldPhotoId, oldProfilePicId]);
 	}
 
+	async getSubmissionByToken(id: string, token: string): Promise<Submission | undefined> {
+		const submission = this.#submissions.find((s) => s.id == id);
+		if (!submission || submission.token !== token) {
+			return undefined;
+		}
+		return submission;
+	}
+
 	async withdrawSubmission(id: string, token: string): Promise<void> {
 		const idx = this.#submissions.findIndex((v) => v.id == id);
 		if (idx == -1) {
 			throw new InvalidSubmissionId();
 		}
-		if (token != this.#submissions[idx].token) {
+		const submission = this.#submissions[idx];
+		if (token != submission.token) {
 			throw new InvalidSubmissionToken();
 		}
+		if (
+			submission.status !== SubmissionStatus.PENDING &&
+			submission.status !== SubmissionStatus.APPROVED
+		) {
+			throw new InvalidStatusTransition('Only pending or approved submissions can be withdrawn.');
+		}
 		this.#submissions[idx] = {
-			...this.#submissions[idx],
+			...submission,
 			updatedAt: new Date(),
 			status: SubmissionStatus.WITHDRAWN
 		};
@@ -465,6 +503,10 @@ export class TestSubmissionStore implements SubmissionStore {
 	}
 
 	async getAssetForModerator(assetId: string): Promise<StoredAsset | undefined> {
+		const isReferenced = this.#submissions.some(
+			(s) => s.data.photo === assetId || s.data.user.profilePic === assetId
+		);
+		if (!isReferenced) return undefined;
 		return this.#assets.get(assetId);
 	}
 }
