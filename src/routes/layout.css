@@ -1,2 +1,166 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
+
+* {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	user-select: none;
+}
+
+html {
+	scroll-behavior: smooth;
+}
+
+body {
+	background-color: #1a1a24;
+	color: #e2e8f0;
+	font-family:
+		system-ui,
+		-apple-system,
+		sans-serif;
+	line-height: 1.6;
+}
+
+.page-container {
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 30px 20px 80px;
+}
+
+.subtitle {
+	color: #c92a42;
+	font-size: 0.9rem;
+	letter-spacing: 3px;
+	font-weight: bold;
+	margin-bottom: 10px;
+	text-transform: uppercase;
+}
+
+.info-section {
+	padding: 40px 0;
+}
+
+.date {
+	font-size: 0.75rem;
+	letter-spacing: 0.15em;
+	color: #c92a42;
+	text-transform: uppercase;
+	font-weight: 700;
+}
+
+.info-section h2 {
+	font-size: 2rem;
+	font-weight: 800;
+	color: #fff;
+	margin: 10px 0 16px;
+}
+
+.info-section p {
+	color: #cbd5e1;
+	max-width: 750px;
+	font-size: 1rem;
+}
+
+.action-banner {
+	margin-top: 30px;
+	padding: 30px;
+	background: #232230;
+	border-radius: 12px;
+	border-left: 4px solid #c92a42;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.action-banner h3 {
+	font-size: 1.3rem;
+	color: #fff;
+	margin-bottom: 4px;
+}
+
+.primary-btn {
+	display: inline-block;
+	padding: 12px 24px;
+	background: #8b1e2f;
+	color: #fff;
+	text-decoration: none;
+	font-size: 0.85rem;
+	letter-spacing: 0.1em;
+	font-weight: 600;
+	text-transform: uppercase;
+	border-radius: 20px;
+	border: none;
+	cursor: pointer;
+	transition:
+		background 0.2s,
+		transform 0.2s;
+}
+
+.primary-btn:hover {
+	background: #c92a42;
+	transform: translateY(-2px);
+}
+
+/*-------------------------------------------------
+	SUBMISSION FORM
+	--------------------------------*/
+.submission-form {
+	margin-top: 30px;
+	background: #232230;
+	padding: 35px;
+	border-radius: 12px;
+}
+
+.form-group {
+	margin-bottom: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.form-group label {
+	font-size: 0.85rem;
+	font-weight: 600;
+	color: #e2e8f0;
+}
+
+.form-group input[type='text'],
+.form-group select,
+.form-group textarea {
+	padding: 12px 16px;
+	border: 1px solid rgba(255, 255, 255, 0.15);
+	border-radius: 8px;
+	font-family: inherit;
+	font-size: 0.95rem;
+	background: rgba(0, 0, 0, 0.3);
+	color: #fff;
+	outline: none;
+	transition: border-color 0.2s;
+}
+
+.form-group input[type='text']:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+	border-color: #c92a42;
+}
+
+.preview-box {
+	margin-top: 10px;
+	max-width: 250px;
+	border-radius: 8px;
+	overflow: hidden;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.preview-box img {
+	width: 100%;
+	display: block;
+}
+
+.feedback-msg {
+	margin-top: 15px;
+	font-size: 0.9rem;
+	font-weight: 600;
+	color: #c92a42;
+}

@@ -1,9 +1,29 @@
 import { sql } from 'drizzle-orm';
-import { check, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, customType, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
-export const submissionStatusEnum = pgEnum('submissionStatus', ['PENDING', 'APPROVED', 'DENIED']);
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+	dataType() {
+		return 'bytea';
+	}
+});
+
+export const submissionStatusEnum = pgEnum('submissionStatus', [
+	'PENDING',
+	'APPROVED',
+	'DENIED',
+	'WITHDRAWN'
+]);
 
 export const contactTypeEnum = pgEnum('contactType', ['TWITTER', 'DISCORD', 'EMAIL']);
+
+export const assetsTable = pgTable('assets', {
+	id: uuid()
+		.primaryKey()
+		.default(sql`uuidv7()`),
+	mimeType: text().notNull(),
+	data: bytea().notNull(),
+	createdAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+});
 
 export const submissionsTable = pgTable(
 	'submissions',
@@ -18,10 +38,12 @@ export const submissionsTable = pgTable(
 		status: submissionStatusEnum().notNull().default('PENDING'),
 		// Submission data
 		message: text().notNull(),
-		photo: uuid().notNull(), // UUID of asset
+		photo: uuid()
+			.notNull()
+			.references(() => assetsTable.id, { onDelete: 'restrict' }), // UUID of asset
 		// User data
 		userName: text(),
-		userProfilePic: uuid(), // UUID of asset
+		userProfilePic: uuid().references(() => assetsTable.id, { onDelete: 'restrict' }), // UUID of asset
 		userCountry: text(),
 		userContactType: contactTypeEnum(),
 		userContactInfo: text()

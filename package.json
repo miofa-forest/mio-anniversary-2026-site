@@ -19,6 +19,7 @@
 		"migrations:apply": "drizzle-kit migrate"
 	},
 	"devDependencies": {
+		"@electric-sql/pglite": "^0.6.1",
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.63.0",
 		"@sveltejs/adapter-node": "^5.5.4",
@@ -50,6 +51,7 @@
 	"dependencies": {
 		"drizzle-kit": "^0.31.11",
 		"drizzle-orm": "^0.45.4",
-		"postgres": "^4.2.0"
+		"postgres": "^4.2.0",
+		"sharp": "^0.35.6"
 	}
 }
