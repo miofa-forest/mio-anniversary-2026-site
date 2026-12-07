@@ -25,3 +25,6 @@ bun.lockb
 
 # Drizzle generated files
 /drizzle
+
+# Runtime files
+/.assets

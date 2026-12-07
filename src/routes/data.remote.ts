@@ -1,6 +1,11 @@
 import * as v from 'valibot';
 import { form, query } from '$app/server';
-import { getStore, InvalidSubmissionId, InvalidSubmissionToken } from '$lib/submissions';
+import {
+	getStore as getSubmissionStore,
+	InvalidSubmissionId,
+	InvalidSubmissionToken
+} from '$lib/submissions';
+import { getStore as getAssetStore } from '$lib/assetStore';
 
 /**
  * Encodes the edit token to give to the user.
@@ -61,7 +66,7 @@ function decodeEditToken(editToken: string): readonly [id: string, token: string
  * Retrieves the currently stored submissions.
  */
 export const listSubmissions = query(async () => {
-	return (await getStore().getSubmissions()).map((s) => ({
+	return (await getSubmissionStore().getSubmissions()).map((s) => ({
 		id: s.id,
 		data: s.data
 	}));
@@ -74,13 +79,26 @@ const messageInput = v.pipe(v.string(), v.nonEmpty());
  */
 export const newSubmission = form(
 	v.object({
-		message: messageInput
+		message: messageInput,
+		photo: v.pipe(
+			v.file('Please select an image file.'),
+			v.mimeType(['image/jpeg', 'image/png'], 'Please select a JPEG or PNG file.'),
+			v.maxSize(1024 * 1024 * 10, 'Please select a file smaller than 10 MB.')
+		)
 	}),
-	async ({ message }) => {
-		const [id, token] = await getStore().addSubmission({
+	async ({ message, photo }) => {
+		const photoAssetId = await getAssetStore().writeAsset({
+			metadata: {
+				mediaType: photo.type,
+				size: photo.size,
+				originalFilename: photo.name
+			},
+			data: photo
+		});
+		const [id, token] = await getSubmissionStore().addSubmission({
 			user: {},
 			message: message,
-			photo: crypto.randomUUID()
+			photo: photoAssetId
 		});
 		return {
 			editToken: encodeEditToken(id, token)
@@ -96,7 +114,7 @@ export const editSubmission = form(
 	async ({ message, editToken }) => {
 		try {
 			const [id, token] = decodeEditToken(editToken);
-			await getStore().editSubmission(id, token, {
+			await getSubmissionStore().editSubmission(id, token, {
 				user: {},
 				message: message,
 				photo: crypto.randomUUID()
