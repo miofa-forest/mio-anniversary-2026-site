@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { listApprovedSubmissions } from './data.remote';
 
@@ -10,7 +9,7 @@
 		caption: string;
 		author: string;
 		country: string;
-		avatar: string;
+		avatar?: string;
 		message: string;
 	}
 
@@ -22,81 +21,10 @@
 	// Selected photo for the polaroid / message popup
 	let selectedEntry = $state<AlbumEntry | null>(null);
 
-	// Default entries to guarantee instant rendering even before API responds
-	let albumPages = $state<AlbumEntry[]>([
-		{
-			id: 'demo-1',
-			img: '/album assets/photo1.png',
-			caption: '#1',
-			author: 'Miofa1',
-			country: 'Japan',
-			avatar: '/user/m1.jpg',
-			message: 'Happy 8th Anniversary Mio mama! Hope you enjoy this hot bowl of ramen!'
-		},
-		{
-			id: 'demo-2',
-			img: '/album assets/photo1.png',
-			caption: '#2',
-			author: 'Anonymous Miofa',
-			country: 'Philippines',
-			avatar: '/user/m1.jpg',
-			message: 'Warm forest stew from our province! Thank you for 8 wonderful years of smiles.'
-		},
-		{
-			id: 'demo-3',
-			img: '/album assets/photo1.png',
-			caption: '#3',
-			author: 'KuroTae',
-			country: 'USA',
-			avatar: '/user/m1.jpg',
-			message: 'Fresh homemade pancakes! Best paired with your morning streams.'
-		},
-		{
-			id: 'demo-4',
-			img: '/album assets/photo1.png',
-			caption: '#4',
-			author: 'Miofa_Global',
-			country: 'Indonesia',
-			avatar: '/user/m1.jpg',
-			message: 'Spicy satay skewers! Sending warm wishes from overseas!'
-		},
-		{
-			id: 'demo-5',
-			img: '/album assets/photo1.png',
-			caption: '#5',
-			author: 'TaigaFan',
-			country: 'Canada',
-			avatar: '/user/m1.jpg',
-			message: 'Traditional maple pastries to celebrate your milestone.'
-		},
-		{
-			id: 'demo-6',
-			img: '/album assets/photo1.png',
-			caption: '#6',
-			author: 'Sparky',
-			country: 'Germany',
-			avatar: '/user/m1.jpg',
-			message: 'Fresh bakery bread and sausages! Always cheering for you, Mio!'
-		},
-		{
-			id: 'demo-7',
-			img: '/album assets/photo1.png',
-			caption: '#7',
-			author: 'NightWolf',
-			country: 'Taiwan',
-			avatar: '/user/m1.jpg',
-			message: 'Sweet bubble tea and street snacks for your anniversary concert!'
-		},
-		{
-			id: 'demo-8',
-			img: '/album assets/photo1.png',
-			caption: '#8',
-			author: 'OuroMio',
-			country: 'United Kingdom',
-			avatar: '/user/m1.jpg',
-			message: 'Afternoon forest tea blend. Here is to many more anniversaries ahead!'
-		}
-	]);
+	// Album loading / error / empty / populated state
+	let albumState = $state<'loading' | 'loaded' | 'error'>('loading');
+	let albumError = $state('');
+	let albumPages = $state<AlbumEntry[]>([]);
 
 	// Region filter & mobile swipe state
 	let selectedRegion = $state('All');
@@ -104,11 +32,13 @@
 	let touchStartY = 0;
 
 	let availableRegions = $derived.by(() => {
-		const regions = new SvelteSet<string>();
-		albumPages.forEach((p) => {
-			if (p.country) regions.add(p.country);
-		});
-		return ['All', ...Array.from(regions).sort()];
+		const regions: string[] = [];
+		for (const p of albumPages) {
+			if (p.country && !regions.includes(p.country)) {
+				regions.push(p.country);
+			}
+		}
+		return ['All', ...regions.sort()];
 	});
 
 	let displayedPages = $derived.by(() => {
@@ -248,34 +178,34 @@
 		}
 	}
 
-	onMount(() => {
-		// Initial z-index alignment
-		tick().then(() => {
+	async function loadAlbum() {
+		albumState = 'loading';
+		albumError = '';
+		try {
+			const query = listApprovedSubmissions();
+			await query.refresh();
+			const rows = await query;
+			albumPages = rows.map((s, idx) => ({
+				id: s.id,
+				img: s.photoUrl,
+				caption: `#${idx + 1}`,
+				author: s.author,
+				country: s.country,
+				avatar: s.avatarUrl,
+				message: s.message
+			}));
+			albumState = 'loaded';
+			await tick();
 			updatePageZIndexes();
-		});
+		} catch (err) {
+			console.error('Failed to load approved submissions:', err);
+			albumState = 'error';
+			albumError = 'Unable to load the travel book entries right now. Please try again.';
+		}
+	}
 
-		// Fetch live approved submissions from remote query
-		listApprovedSubmissions()
-			.then((rows) => {
-				if (Array.isArray(rows) && rows.length > 0) {
-					albumPages = rows.map((s, idx) => ({
-						id: s.id,
-						img: s.photoUrl,
-						caption: `#${idx + 1}`,
-						author: s.author,
-						country: s.country,
-						avatar: s.avatarUrl || '/user/m1.jpg',
-						message: s.message
-					}));
-					tick().then(() => {
-						updatePageZIndexes();
-					});
-				}
-			})
-			.catch((err) => {
-				console.warn('Could not load live submissions, staying on initial entries:', err);
-			});
-
+	onMount(() => {
+		loadAlbum();
 		window.addEventListener('keydown', handleKeyDown);
 		return () => window.removeEventListener('keydown', handleKeyDown);
 	});
@@ -305,175 +235,192 @@
 		</p>
 	</section>
 
-	<!-- CONTROLS BAR -->
-	<div class="album-controls-bar">
-		<div class="mode-toggle">
-			<button type="button" class:active={mode === 'single'} onclick={() => setMode('single')}>
-				1 Page Mode
-			</button>
-			<button type="button" class:active={mode === 'double'} onclick={() => setMode('double')}>
-				2 Pages Mode
-			</button>
+	{#if albumState === 'loading'}
+		<div class="album-status-card" role="status" aria-live="polite">
+			<div class="album-spinner"></div>
+			<p>Opening the Mio Travel Book...</p>
 		</div>
-		<div class="nav-buttons">
-			<button type="button" onclick={flipPrev} disabled={currentSpread === 0}>
-				&larr; Previous
-			</button>
-			<span class="page-indicator">
-				{#if currentSpread === 0}
-					Cover
-				{:else if currentSpread >= totalPages - 1}
-					Back Cover
-				{:else}
-					Page {currentSpread} of {Math.max(1, totalPages - 2)}
-				{/if}
-			</span>
-			<button type="button" onclick={flipNext} disabled={currentSpread >= totalPages - 1}>
-				Next &rarr;
-			</button>
+	{:else if albumState === 'error'}
+		<div class="album-status-card album-error-card" role="alert">
+			<h3>Could Not Load Travel Book</h3>
+			<p>{albumError}</p>
+			<button type="button" class="primary-btn" onclick={loadAlbum}>Retry</button>
 		</div>
-	</div>
-
-	<!-- 3D BOOK STAGE -->
-	<div class="album-stage" ontouchstart={handleTouchStart} ontouchend={handleTouchEnd}>
-		<div
-			bind:this={albumElement}
-			class="album mode-{mode}"
-			class:closed={currentSpread === 0 || currentSpread >= totalPages - 1}
-			class:open={currentSpread > 0 && currentSpread < totalPages - 1}
-			onclick={handleAlbumClick}
-			role="region"
-			aria-label="3D Interactive Album"
-		>
-			<!-- COVER (Page 0) -->
-			<div class="page cover">
-				<div class="page-face front cover-face">
-					<img class="page-bg" src="/album assets/cover.png" alt="Cover BG" />
-					<div class="page-content cover-content">
-						<span class="badge">Volume 1</span>
-						<h1 class="book-cover-title">Off the gourd;<br />My Mio Travel Book</h1>
-						<p class="book-cover-prompt">Tap or Click to Open</p>
-					</div>
-					<div class="spine-shadow"></div>
-				</div>
-				<div class="page-face back">
-					<img class="page-bg" src="/album assets/inside bg.png" alt="Inside Front" />
-					<div class="page-content">
-						<h3 style="color: #fff;">Inside Front Cover</h3>
-						<p class="caption" style="color: #cbd5e1;">Curated by the Miofa Fan Community.</p>
-					</div>
-					<div class="spine-shadow"></div>
-				</div>
+	{:else if albumPages.length === 0}
+		<div class="album-status-card album-empty-card">
+			<span class="badge">Volume 1</span>
+			<h3>No Approved Entries Yet</h3>
+			<p>
+				The travel book is bound and waiting for its first memory! Be the first Miofa to share a
+				photo and anniversary message.
+			</p>
+			<a href={resolve('/submit')} class="primary-btn">Submit the First Entry &rarr;</a>
+		</div>
+	{:else}
+		<!-- CONTROLS BAR -->
+		<div class="album-controls-bar">
+			<div class="mode-toggle">
+				<button type="button" class:active={mode === 'single'} onclick={() => setMode('single')}>
+					1 Page Mode
+				</button>
+				<button type="button" class:active={mode === 'double'} onclick={() => setMode('double')}>
+					2 Pages Mode
+				</button>
 			</div>
+			<div class="nav-buttons">
+				<button type="button" onclick={flipPrev} disabled={currentSpread === 0}>
+					&larr; Previous
+				</button>
+				<span class="page-indicator">
+					{#if currentSpread === 0}
+						Cover
+					{:else if currentSpread >= totalPages - 1}
+						Back Cover
+					{:else}
+						Page {currentSpread} of {Math.max(1, totalPages - 2)}
+					{/if}
+				</span>
+				<button type="button" onclick={flipNext} disabled={currentSpread >= totalPages - 1}>
+					Next &rarr;
+				</button>
+			</div>
+		</div>
 
-			<!-- DYNAMIC CONTENT LEAVES -->
-			{#each leaves as leaf (leaf.leafIndex)}
-				<div class="page">
-					<!-- FRONT FACE -->
-					<div class="page-face front">
-						<img class="page-bg" src="/album assets/inside bg.png" alt="Inside BG" />
-						<div class="page-content">
-							<div
-								class="img-wrapper zoomable-wrapper"
-								onclick={(e) => openDetailModal(leaf.front, e)}
-								role="button"
-								tabindex="0"
-								onkeydown={(e) => e.key === 'Enter' && openDetailModal(leaf.front, e)}
-								aria-label="Inspect photo and message"
-							>
-								<img src={leaf.front.img} alt="Photo {leaf.front.caption}" />
-								<div class="photo-card-tag">
-									<span>{leaf.front.author} &bull; {leaf.front.country}</span>
-								</div>
-							</div>
-							<p class="caption">{leaf.front.caption}</p>
+		<!-- 3D BOOK STAGE -->
+		<div class="album-stage" ontouchstart={handleTouchStart} ontouchend={handleTouchEnd}>
+			<div
+				bind:this={albumElement}
+				class="album mode-{mode}"
+				class:closed={currentSpread === 0 || currentSpread >= totalPages - 1}
+				class:open={currentSpread > 0 && currentSpread < totalPages - 1}
+				onclick={handleAlbumClick}
+				role="region"
+				aria-label="3D Interactive Album"
+			>
+				<!-- COVER (Page 0) -->
+				<div class="page cover">
+					<div class="page-face front cover-face">
+						<div class="page-content cover-content">
+							<span class="badge">Volume 1</span>
+							<h1 class="book-cover-title">Off the gourd;<br />My Mio Travel Book</h1>
+							<p class="book-cover-prompt">Tap or Click to Open</p>
 						</div>
 						<div class="spine-shadow"></div>
-						<div class="curl-shadow"></div>
 					</div>
-
-					<!-- BACK FACE -->
 					<div class="page-face back">
-						<img class="page-bg" src="/album assets/inside bg.png" alt="Inside BG" />
 						<div class="page-content">
-							{#if leaf.back}
+							<h3 style="color: #fff;">Inside Front Cover</h3>
+							<p class="caption" style="color: #cbd5e1;">Curated by the Miofa Fan Community.</p>
+						</div>
+						<div class="spine-shadow"></div>
+					</div>
+				</div>
+
+				<!-- DYNAMIC CONTENT LEAVES -->
+				{#each leaves as leaf (leaf.leafIndex)}
+					<div class="page">
+						<!-- FRONT FACE -->
+						<div class="page-face front">
+							<div class="page-content">
 								<div
 									class="img-wrapper zoomable-wrapper"
-									onclick={(e) => openDetailModal(leaf.back!, e)}
+									onclick={(e) => openDetailModal(leaf.front, e)}
 									role="button"
 									tabindex="0"
-									onkeydown={(e) => e.key === 'Enter' && openDetailModal(leaf.back!, e)}
+									onkeydown={(e) => e.key === 'Enter' && openDetailModal(leaf.front, e)}
 									aria-label="Inspect photo and message"
 								>
-									<img src={leaf.back.img} alt="Photo {leaf.back.caption}" />
+									<img src={leaf.front.img} alt="Photo {leaf.front.caption}" />
 									<div class="photo-card-tag">
-										<span>{leaf.back.author} &bull; {leaf.back.country}</span>
+										<span>{leaf.front.author} &bull; {leaf.front.country}</span>
 									</div>
 								</div>
-								<p class="caption">{leaf.back.caption}</p>
-							{:else}
-								<div class="empty-leaf-content">
-									<p class="empty-prompt">
-										Submit your travel photo or local spot to fill this page!
-									</p>
-									<a
-										href={resolve('/submit')}
-										class="submit-mini-btn"
-										onclick={(e) => e.stopPropagation()}>+ Add Travel Photo</a
+								<p class="caption">{leaf.front.caption}</p>
+							</div>
+							<div class="spine-shadow"></div>
+							<div class="curl-shadow"></div>
+						</div>
+
+						<!-- BACK FACE -->
+						<div class="page-face back">
+							<div class="page-content">
+								{#if leaf.back}
+									<div
+										class="img-wrapper zoomable-wrapper"
+										onclick={(e) => openDetailModal(leaf.back!, e)}
+										role="button"
+										tabindex="0"
+										onkeydown={(e) => e.key === 'Enter' && openDetailModal(leaf.back!, e)}
+										aria-label="Inspect photo and message"
 									>
-								</div>
-							{/if}
+										<img src={leaf.back.img} alt="Photo {leaf.back.caption}" />
+										<div class="photo-card-tag">
+											<span>{leaf.back.author} &bull; {leaf.back.country}</span>
+										</div>
+									</div>
+									<p class="caption">{leaf.back.caption}</p>
+								{:else}
+									<div class="empty-leaf-content">
+										<p class="empty-prompt">
+											Submit your travel photo or local spot to fill this page!
+										</p>
+										<a
+											href={resolve('/submit')}
+											class="submit-mini-btn"
+											onclick={(e) => e.stopPropagation()}>+ Add Travel Photo</a
+										>
+									</div>
+								{/if}
+							</div>
+							<div class="spine-shadow"></div>
+							<div class="curl-shadow"></div>
+						</div>
+					</div>
+				{/each}
+
+				<!-- BACK COVER -->
+				<div class="page cover">
+					<div class="page-face front">
+						<div class="page-content">
+							<h3 style="color: #fff;">End of Volume 1</h3>
 						</div>
 						<div class="spine-shadow"></div>
-						<div class="curl-shadow"></div>
 					</div>
-				</div>
-			{/each}
-
-			<!-- BACK COVER -->
-			<div class="page cover">
-				<div class="page-face front">
-					<img class="page-bg" src="/album assets/inside bg.png" alt="Inside BG" />
-					<div class="page-content">
-						<h3 style="color: #fff;">End of Volume 1</h3>
+					<div class="page-face back cover-face">
+						<div class="page-content">
+							<p style="color: #ffd700; font-weight: bold;">Archive Completed</p>
+						</div>
+						<div class="spine-shadow"></div>
 					</div>
-					<div class="spine-shadow"></div>
-				</div>
-				<div class="page-face back cover-face">
-					<img class="page-bg" src="/album assets/cover.png" alt="Back Cover" />
-					<div class="page-content">
-						<p style="color: #ffd700; font-weight: bold;">Archive Completed</p>
-					</div>
-					<div class="spine-shadow"></div>
 				</div>
 			</div>
 		</div>
-	</div>
 
-	<!-- REGION FILTER BAR (BELOW ALBUM) -->
-	{#if availableRegions.length > 2}
-		<div class="region-filter-bar">
-			<span class="region-filter-label">Browse by Region:</span>
-			<div class="region-pills">
-				{#each availableRegions as region (region)}
-					<button
-						type="button"
-						class="region-pill-btn"
-						class:active={selectedRegion === region}
-						onclick={() => selectRegion(region)}
-					>
-						{region}
-						<span class="pill-count">
-							{#if region === 'All'}
-								{albumPages.length}
-							{:else}
-								{albumPages.filter((p) => p.country === region).length}
-							{/if}
-						</span>
-					</button>
-				{/each}
+		<!-- REGION FILTER BAR (BELOW ALBUM) -->
+		{#if availableRegions.length > 2}
+			<div class="region-filter-bar">
+				<span class="region-filter-label">Browse by Region:</span>
+				<div class="region-pills">
+					{#each availableRegions as region (region)}
+						<button
+							type="button"
+							class="region-pill-btn"
+							class:active={selectedRegion === region}
+							onclick={() => selectRegion(region)}
+						>
+							{region}
+							<span class="pill-count">
+								{#if region === 'All'}
+									{albumPages.length}
+								{:else}
+									{albumPages.filter((p) => p.country === region).length}
+								{/if}
+							</span>
+						</button>
+					{/each}
+				</div>
 			</div>
-		</div>
+		{/if}
 	{/if}
 
 	<!-- 3. SUBMISSION CALL TO ACTION LINK -->
@@ -520,7 +467,13 @@
 					<div class="postcard-author-header">
 						<span class="to-label">To: Ookami Mio</span>
 						<div class="from-row">
-							<img src={selectedEntry.avatar} class="mini-avatar" alt="Avatar" />
+							{#if selectedEntry.avatar}
+								<img src={selectedEntry.avatar} class="mini-avatar" alt="Avatar" />
+							{:else}
+								<span class="mini-avatar avatar-initial" aria-hidden="true">
+									{selectedEntry.author.slice(0, 1).toUpperCase()}
+								</span>
+							{/if}
 							<span class="from-label">From: <strong>{selectedEntry.author}</strong></span>
 						</div>
 						<span class="country-subtag">Origin: {selectedEntry.country}</span>
@@ -756,8 +709,14 @@
 		left: 0;
 		backface-visibility: hidden;
 		-webkit-backface-visibility: hidden;
+		background: linear-gradient(145deg, #222436 0%, #161826 100%);
 		border-radius: 0 8px 8px 0;
 		overflow: hidden;
+	}
+
+	.cover-face {
+		background: linear-gradient(145deg, #7c1c2e 0%, #561120 100%);
+		box-shadow: inset 0 0 0 12px rgba(255, 215, 0, 0.14);
 	}
 
 	.page:not(.flipped) .page-face.front {
@@ -783,14 +742,61 @@
 		transform: rotateY(-180deg);
 	}
 
-	.page-bg {
-		position: absolute;
-		top: 0;
-		left: 0;
+	.album-status-card {
 		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		z-index: 1;
+		max-width: 620px;
+		margin: 30px auto;
+		padding: 48px 32px;
+		text-align: center;
+		background: rgba(25, 26, 38, 0.85);
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 14px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 14px;
+	}
+
+	.album-status-card h3 {
+		margin: 0;
+		color: #fff;
+		font-size: 1.4rem;
+	}
+
+	.album-status-card p {
+		margin: 0;
+		color: #cbd5e1;
+		max-width: 440px;
+	}
+
+	.album-error-card {
+		border-color: rgba(239, 68, 68, 0.4);
+		background: rgba(127, 29, 29, 0.2);
+	}
+
+	.album-spinner {
+		width: 36px;
+		height: 36px;
+		border: 3px solid rgba(255, 215, 0, 0.25);
+		border-top-color: #ffd700;
+		border-radius: 50%;
+		animation: albumSpin 0.8s linear infinite;
+	}
+
+	@keyframes albumSpin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.avatar-initial {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		background: #c92a42;
+		color: #fff;
+		font-weight: 700;
+		font-size: 0.9rem;
 	}
 
 	.page-content {

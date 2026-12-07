@@ -69,11 +69,6 @@
 		property="og:description"
 		content="Share your travel photos, local scenery, or regional dishes to celebrate Ookami Mio's 8th Anniversary."
 	/>
-	<meta name="twitter:title" content="Submit Your Entry | My Mio Travel Book" />
-	<meta
-		name="twitter:description"
-		content="Share your travel photos, local scenery, or regional dishes to celebrate Ookami Mio's 8th Anniversary."
-	/>
 </svelte:head>
 
 <main class="page-container">
