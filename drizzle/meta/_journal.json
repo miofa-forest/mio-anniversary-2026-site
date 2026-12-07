@@ -8,6 +8,13 @@
       "when": 1796526661488,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796604499872,
+      "tag": "0001_black_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }

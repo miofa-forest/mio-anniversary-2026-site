@@ -37,7 +37,9 @@ export const GET: RequestHandler = async (event) => {
 		return json({ authenticated: false });
 	}
 
-	const sub = (await getLegacyStore().getSubmission(session.submissionId)) as StoredSubmission | null;
+	const sub = (await getLegacyStore().getSubmission(
+		session.submissionId
+	)) as StoredSubmission | null;
 	if (!sub) {
 		event.cookies.delete(FAN_COOKIE_NAME, { path: '/' });
 		return json({ authenticated: false });

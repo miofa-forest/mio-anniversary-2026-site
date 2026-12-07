@@ -58,7 +58,41 @@ export enum SubmissionStatus {
 	/** The submission was approved by moderators */
 	APPROVED = 'APPROVED',
 	/** The submission was rejected by moderators */
-	DENIED = 'DENIED'
+	DENIED = 'DENIED',
+	/** The submission was withdrawn by the submitter */
+	WITHDRAWN = 'WITHDRAWN'
+}
+
+/**
+ * Input payload for storing a validated image asset.
+ */
+export interface AssetUploadInput {
+	/** Validated MIME type */
+	readonly mimeType: string;
+	/** Validated binary image data */
+	readonly data: Buffer;
+}
+
+/**
+ * Stored image asset returned from storage.
+ */
+export interface StoredAsset extends AssetUploadInput {
+	/** The asset UUID */
+	readonly id: string;
+}
+
+/**
+ * Data for creating or updating a submission along with uploaded assets.
+ */
+export interface SubmissionAssetPayload {
+	/** The submitting user's metadata (excluding profilePic UUID) */
+	readonly user: Omit<User, 'profilePic'>;
+	/** The submitted message */
+	readonly message: string;
+	/** Optional replacement or new photo asset */
+	readonly photoAsset?: AssetUploadInput;
+	/** Optional replacement or new profile picture asset */
+	readonly profilePicAsset?: AssetUploadInput;
 }
 
 /**
@@ -135,12 +169,65 @@ export interface SubmissionStore {
 	getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]>;
 
 	/**
-	 * Deletes a submission.
+	 * Deletes a submission and any assets no longer referenced by other submissions.
 	 *
 	 * @param id The submission ID
 	 * @return The submission data if deleted, undefined if not found
 	 */
 	deleteSubmission(id: string): Promise<Submission | undefined>;
+
+	/**
+	 * Atomically creates a submission and its associated image assets in one transaction.
+	 *
+	 * @param payload Submission metadata and validated photo/avatar assets
+	 * @returns The created submission ID and single-use edit token
+	 */
+	addSubmissionWithAssets(
+		payload: SubmissionAssetPayload & { readonly photoAsset: AssetUploadInput }
+	): Promise<readonly [id: string, token: string]>;
+
+	/**
+	 * Atomically updates a submission (and optional replacement assets) and resets status to PENDING.
+	 *
+	 * @param id The submission ID
+	 * @param token The edit token
+	 * @param payload New metadata and optional replacement assets
+	 */
+	editSubmissionWithAssets(
+		id: string,
+		token: string,
+		payload: SubmissionAssetPayload
+	): Promise<void>;
+
+	/**
+	 * Marks a submission as WITHDRAWN (removed from public display while retaining moderation record).
+	 *
+	 * @param id The submission ID
+	 * @param token The edit token
+	 */
+	withdrawSubmission(id: string, token: string): Promise<void>;
+
+	/**
+	 * Updates a submission's moderation status.
+	 *
+	 * @param id The submission ID
+	 * @param status The new status
+	 */
+	updateStatus(id: string, status: SubmissionStatus): Promise<void>;
+
+	/**
+	 * Retrieves an asset only if at least one APPROVED submission references it (via photo or userProfilePic).
+	 *
+	 * @param assetId The asset UUID
+	 */
+	getPublicAsset(assetId: string): Promise<StoredAsset | undefined>;
+
+	/**
+	 * Retrieves an asset regardless of submission status (for authorized moderators).
+	 *
+	 * @param assetId The asset UUID
+	 */
+	getAssetForModerator(assetId: string): Promise<StoredAsset | undefined>;
 }
 
 /**
@@ -155,6 +242,9 @@ interface TestSubmission extends Submission {
  * In-memory submission store used for testing.
  */
 export class TestSubmissionStore implements SubmissionStore {
+	/** In-memory asset storage */
+	#assets = new Map<string, StoredAsset>();
+
 	/** Submission storage */
 	#submissions: TestSubmission[] = [
 		{
@@ -186,6 +276,18 @@ export class TestSubmissionStore implements SubmissionStore {
 			status: SubmissionStatus.DENIED
 		}
 	];
+
+	#cleanupUnreferencedAssets(candidateIds: (string | undefined)[]): void {
+		for (const assetId of candidateIds) {
+			if (!assetId) continue;
+			const stillReferenced = this.#submissions.some(
+				(s) => s.data.photo === assetId || s.data.user.profilePic === assetId
+			);
+			if (!stillReferenced) {
+				this.#assets.delete(assetId);
+			}
+		}
+	}
 
 	async addSubmission(data: SubmissionData): Promise<readonly [id: string, token: string]> {
 		console.log(`Adding submission ${JSON.stringify(data)}`);
@@ -241,7 +343,129 @@ export class TestSubmissionStore implements SubmissionStore {
 			return undefined;
 		}
 		const [submission] = this.#submissions.splice(idx, 1);
+		this.#cleanupUnreferencedAssets([submission.data.photo, submission.data.user.profilePic]);
 		return submission;
+	}
+
+	async addSubmissionWithAssets(
+		payload: SubmissionAssetPayload & { readonly photoAsset: AssetUploadInput }
+	): Promise<readonly [id: string, token: string]> {
+		const photoId = randomUUID();
+		this.#assets.set(photoId, { id: photoId, ...payload.photoAsset });
+
+		let profilePicId: string | undefined;
+		if (payload.profilePicAsset) {
+			profilePicId = randomUUID();
+			this.#assets.set(profilePicId, { id: profilePicId, ...payload.profilePicAsset });
+		}
+
+		const submission: TestSubmission = {
+			id: randomUUID(),
+			token: randomUUID(),
+			submittedAt: new Date(),
+			updatedAt: new Date(),
+			data: {
+				user: {
+					...payload.user,
+					profilePic: profilePicId
+				},
+				message: payload.message,
+				photo: photoId
+			},
+			status: SubmissionStatus.PENDING
+		};
+
+		this.#submissions.push(submission);
+		return [submission.id, submission.token];
+	}
+
+	async editSubmissionWithAssets(
+		id: string,
+		token: string,
+		payload: SubmissionAssetPayload
+	): Promise<void> {
+		const idx = this.#submissions.findIndex((v) => v.id == id);
+		if (idx == -1) {
+			throw new InvalidSubmissionId();
+		}
+
+		const submission = this.#submissions[idx];
+		if (token != submission.token) {
+			throw new InvalidSubmissionToken();
+		}
+
+		let photoId = submission.data.photo;
+		let oldPhotoId: string | undefined;
+		if (payload.photoAsset) {
+			oldPhotoId = photoId;
+			photoId = randomUUID();
+			this.#assets.set(photoId, { id: photoId, ...payload.photoAsset });
+		}
+
+		let profilePicId = submission.data.user.profilePic;
+		let oldProfilePicId: string | undefined;
+		if (payload.profilePicAsset) {
+			oldProfilePicId = profilePicId;
+			profilePicId = randomUUID();
+			this.#assets.set(profilePicId, { id: profilePicId, ...payload.profilePicAsset });
+		}
+
+		this.#submissions[idx] = {
+			...submission,
+			updatedAt: new Date(),
+			status: SubmissionStatus.PENDING,
+			data: {
+				user: {
+					...payload.user,
+					profilePic: profilePicId
+				},
+				message: payload.message,
+				photo: photoId
+			}
+		};
+
+		this.#cleanupUnreferencedAssets([oldPhotoId, oldProfilePicId]);
+	}
+
+	async withdrawSubmission(id: string, token: string): Promise<void> {
+		const idx = this.#submissions.findIndex((v) => v.id == id);
+		if (idx == -1) {
+			throw new InvalidSubmissionId();
+		}
+		if (token != this.#submissions[idx].token) {
+			throw new InvalidSubmissionToken();
+		}
+		this.#submissions[idx] = {
+			...this.#submissions[idx],
+			updatedAt: new Date(),
+			status: SubmissionStatus.WITHDRAWN
+		};
+	}
+
+	async updateStatus(id: string, status: SubmissionStatus): Promise<void> {
+		const idx = this.#submissions.findIndex((v) => v.id == id);
+		if (idx == -1) {
+			throw new InvalidSubmissionId();
+		}
+		this.#submissions[idx] = {
+			...this.#submissions[idx],
+			updatedAt: new Date(),
+			status
+		};
+	}
+
+	async getPublicAsset(assetId: string): Promise<StoredAsset | undefined> {
+		const isPublic = this.#submissions.some(
+			(s) =>
+				s.status === SubmissionStatus.APPROVED &&
+				(s.data.photo === assetId || s.data.user.profilePic === assetId)
+		);
+		if (!isPublic) return undefined;
+		return this.#assets.get(assetId);
+	}
+
+	async getAssetForModerator(assetId: string): Promise<StoredAsset | undefined> {
+		return this.#assets.get(assetId);
 	}
 }
 
