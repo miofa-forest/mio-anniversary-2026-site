@@ -12,7 +12,8 @@ import {
 	generateEditTokenSecret,
 	getTrackedRateLimitKeyCount,
 	hashEditToken,
-	InvalidEncodedToken
+	InvalidEncodedToken,
+	MAX_TRACKED_KEYS
 } from '$lib/server/tokens';
 
 describe('Phase 3: SHA-256 Edit-Token Security & Rate Limiting', () => {
@@ -59,6 +60,44 @@ describe('Phase 3: SHA-256 Edit-Token Security & Rate Limiting', () => {
 
 		vi.advanceTimersByTime(61_000);
 		expect(checkTokenAttemptRateLimit('prune-fresh-ip')).toBe(true);
+		expect(getTrackedRateLimitKeyCount()).toBe(1);
+
+		vi.useRealTimers();
+	});
+
+	it('preserves active counters and fails closed for new untracked keys at MAX_TRACKED_KEYS', () => {
+		const start = Date.now() + 240_000;
+		vi.useFakeTimers();
+		vi.setSystemTime(start);
+
+		// Expire any entries from earlier tests cleanly
+		expect(checkTokenAttemptRateLimit('cap-seed')).toBe(true);
+		vi.advanceTimersByTime(61_000);
+		expect(checkTokenAttemptRateLimit('cap-active-0')).toBe(true);
+
+		// Exhaust cap-active-0's remaining 9 attempts
+		for (let i = 1; i < 10; i++) {
+			expect(checkTokenAttemptRateLimit('cap-active-0')).toBe(true);
+		}
+		expect(checkTokenAttemptRateLimit('cap-active-0')).toBe(false);
+
+		// Fill up to MAX_TRACKED_KEYS with unique active keys
+		const remaining = MAX_TRACKED_KEYS - getTrackedRateLimitKeyCount();
+		for (let i = 0; i < remaining; i++) {
+			expect(checkTokenAttemptRateLimit(`cap-fill-${i}`)).toBe(true);
+		}
+		expect(getTrackedRateLimitKeyCount()).toBe(MAX_TRACKED_KEYS);
+
+		// New untracked key is rejected fail-closed while tracker is full with active entries
+		expect(checkTokenAttemptRateLimit('cap-overflow-new-ip')).toBe(false);
+		expect(getTrackedRateLimitKeyCount()).toBe(MAX_TRACKED_KEYS);
+
+		// Existing blocked key was NOT evicted and remains blocked
+		expect(checkTokenAttemptRateLimit('cap-active-0')).toBe(false);
+
+		// Once active entries expire, new keys are accepted again
+		vi.advanceTimersByTime(61_000);
+		expect(checkTokenAttemptRateLimit('cap-after-expiry')).toBe(true);
 		expect(getTrackedRateLimitKeyCount()).toBe(1);
 
 		vi.useRealTimers();

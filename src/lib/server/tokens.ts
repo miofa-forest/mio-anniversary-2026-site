@@ -60,7 +60,7 @@ export function decodeEditToken(editToken: string): readonly [id: string, token:
 
 const MAX_ATTEMPTS_PER_WINDOW = 10;
 const WINDOW_MS = 60_000;
-const MAX_TRACKED_KEYS = 5_000;
+export const MAX_TRACKED_KEYS = 5_000;
 const PRUNE_INTERVAL_MS = 60_000;
 const attemptTracker = new Map<string, { count: number; resetAt: number }>();
 let lastPruneAt = 0;
@@ -79,16 +79,12 @@ function pruneRateLimitTracker(now: number): void {
 			attemptTracker.delete(trackedKey);
 		}
 	}
-	while (attemptTracker.size >= MAX_TRACKED_KEYS) {
-		const oldestKey = attemptTracker.keys().next().value;
-		if (oldestKey === undefined) break;
-		attemptTracker.delete(oldestKey);
-	}
 }
 
 /**
  * Simple bounded in-memory rate limiter for token and staff auth attempts.
- * Prunes expired entries periodically and caps total tracked keys to prevent unbounded growth.
+ * Prunes expired entries periodically and preserves active counters at capacity by failing
+ * closed for new untracked keys until expired entries free capacity.
  * Returns true if the attempt is allowed, false if rate-limited.
  */
 export function checkTokenAttemptRateLimit(key: string): boolean {
@@ -97,6 +93,9 @@ export function checkTokenAttemptRateLimit(key: string): boolean {
 
 	const entry = attemptTracker.get(key);
 	if (!entry || now > entry.resetAt) {
+		if (!entry && attemptTracker.size >= MAX_TRACKED_KEYS) {
+			return false;
+		}
 		attemptTracker.set(key, { count: 1, resetAt: now + WINDOW_MS });
 		return true;
 	}
