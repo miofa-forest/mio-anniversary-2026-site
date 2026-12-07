@@ -16,9 +16,12 @@
 		"test": "npm run test:unit -- --run && npm run test:e2e",
 		"test:e2e": "playwright install chromium && playwright test",
 		"migrations:generate": "drizzle-kit generate",
-		"migrations:apply": "drizzle-kit migrate"
+		"migrations:apply": "drizzle-kit migrate",
+		"genAuthSecret": "auth secret"
 	},
 	"devDependencies": {
+		"@auth/sveltekit": "^1.11.3",
+		"@discordjs/rest": "^2.6.3",
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.63.0",
 		"@sveltejs/adapter-node": "^5.5.4",
