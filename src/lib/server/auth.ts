@@ -155,6 +155,11 @@ export function verifySessionToken(token: string): StaffUser | null {
 			return null;
 		}
 
+		const accounts = getStaffAccounts();
+		if (!Object.hasOwn(accounts, decoded.u)) {
+			return null;
+		}
+
 		return {
 			username: decoded.u,
 			role: decoded.u === 'admin' ? 'admin' : 'moderator'

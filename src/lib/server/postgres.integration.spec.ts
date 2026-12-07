@@ -513,4 +513,34 @@ describe('Moderator authentication fail-closed & rate limiting', () => {
 
 		vi.doUnmock('$env/dynamic/private');
 	});
+
+	it('invalidates existing session tokens immediately when staff credentials are removed while SESSION_SECRET remains', async () => {
+		vi.resetModules();
+		const mockEnv: Record<string, string | undefined> = {
+			STAFF_PASSWORD: 'initial-staff-password',
+			SESSION_SECRET: '0123456789abcdef0123456789abcdef_secret'
+		};
+		vi.doMock('$env/dynamic/private', () => ({ env: mockEnv }));
+
+		const auth = await import('$lib/server/auth');
+		const adminToken = auth.createSessionToken('admin');
+		expect(auth.verifySessionToken(adminToken)?.username).toBe('admin');
+
+		// Remove STAFF_PASSWORD while keeping SESSION_SECRET unchanged
+		delete mockEnv.STAFF_PASSWORD;
+		expect(auth.verifySessionToken(adminToken)).toBeNull();
+
+		// Remove one user from STAFF_ACCOUNTS while keeping another and keeping SESSION_SECRET
+		mockEnv.STAFF_ACCOUNTS = JSON.stringify({ mod1: 'pass1', mod2: 'pass2' });
+		const mod1Token = auth.createSessionToken('mod1');
+		const mod2Token = auth.createSessionToken('mod2');
+		expect(auth.verifySessionToken(mod1Token)?.username).toBe('mod1');
+		expect(auth.verifySessionToken(mod2Token)?.username).toBe('mod2');
+
+		mockEnv.STAFF_ACCOUNTS = JSON.stringify({ mod2: 'pass2' });
+		expect(auth.verifySessionToken(mod1Token)).toBeNull();
+		expect(auth.verifySessionToken(mod2Token)?.username).toBe('mod2');
+
+		vi.doUnmock('$env/dynamic/private');
+	});
 });

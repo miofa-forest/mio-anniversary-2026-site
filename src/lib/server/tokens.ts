@@ -60,14 +60,41 @@ export function decodeEditToken(editToken: string): readonly [id: string, token:
 
 const MAX_ATTEMPTS_PER_WINDOW = 10;
 const WINDOW_MS = 60_000;
+const MAX_TRACKED_KEYS = 5_000;
+const PRUNE_INTERVAL_MS = 60_000;
 const attemptTracker = new Map<string, { count: number; resetAt: number }>();
+let lastPruneAt = 0;
+
+function pruneRateLimitTracker(now: number): void {
+	if (
+		now >= lastPruneAt &&
+		now - lastPruneAt < PRUNE_INTERVAL_MS &&
+		attemptTracker.size < MAX_TRACKED_KEYS
+	) {
+		return;
+	}
+	lastPruneAt = now;
+	for (const [trackedKey, entry] of attemptTracker) {
+		if (now > entry.resetAt) {
+			attemptTracker.delete(trackedKey);
+		}
+	}
+	while (attemptTracker.size >= MAX_TRACKED_KEYS) {
+		const oldestKey = attemptTracker.keys().next().value;
+		if (oldestKey === undefined) break;
+		attemptTracker.delete(oldestKey);
+	}
+}
 
 /**
- * Simple in-memory sliding-window rate limiter for token verification attempts.
+ * Simple bounded in-memory rate limiter for token and staff auth attempts.
+ * Prunes expired entries periodically and caps total tracked keys to prevent unbounded growth.
  * Returns true if the attempt is allowed, false if rate-limited.
  */
 export function checkTokenAttemptRateLimit(key: string): boolean {
 	const now = Date.now();
+	pruneRateLimitTracker(now);
+
 	const entry = attemptTracker.get(key);
 	if (!entry || now > entry.resetAt) {
 		attemptTracker.set(key, { count: 1, resetAt: now + WINDOW_MS });
@@ -78,4 +105,9 @@ export function checkTokenAttemptRateLimit(key: string): boolean {
 	}
 	entry.count += 1;
 	return true;
+}
+
+/** Test-only inspection helper for current tracked key count. */
+export function getTrackedRateLimitKeyCount(): number {
+	return attemptTracker.size;
 }

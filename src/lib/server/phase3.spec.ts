@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	InvalidStatusTransition,
 	InvalidSubmissionToken,
@@ -10,6 +10,7 @@ import {
 	decodeEditToken,
 	encodeEditToken,
 	generateEditTokenSecret,
+	getTrackedRateLimitKeyCount,
 	hashEditToken,
 	InvalidEncodedToken
 } from '$lib/server/tokens';
@@ -44,6 +45,23 @@ describe('Phase 3: SHA-256 Edit-Token Security & Rate Limiting', () => {
 			expect(checkTokenAttemptRateLimit(key)).toBe(true);
 		}
 		expect(checkTokenAttemptRateLimit(key)).toBe(false);
+	});
+
+	it('prunes expired entries from the in-memory rate-limiter tracker', () => {
+		const start = Date.now() + 120_000;
+		vi.useFakeTimers();
+		vi.setSystemTime(start);
+
+		for (let i = 0; i < 20; i++) {
+			expect(checkTokenAttemptRateLimit(`prune-ip-${i}`)).toBe(true);
+		}
+		expect(getTrackedRateLimitKeyCount()).toBeGreaterThanOrEqual(20);
+
+		vi.advanceTimersByTime(61_000);
+		expect(checkTokenAttemptRateLimit('prune-fresh-ip')).toBe(true);
+		expect(getTrackedRateLimitKeyCount()).toBe(1);
+
+		vi.useRealTimers();
 	});
 });
 
