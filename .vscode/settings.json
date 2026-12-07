@@ -4,6 +4,5 @@
 	},
     "svelte.enable-ts-plugin": true,
 	"svelte.plugin.svelte.defaultScriptLanguage": "ts",
-	"git.rebaseWhenSync": true,
-	"liveServer.settings.port": 5501
+	"git.rebaseWhenSync": true
 }

@@ -1,12 +1,12 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { SubmissionStatus } from '$lib/submissions';
 import {
-	getStore,
+	getLegacyStore,
 	verifyPassword,
-	SubmissionStatus,
 	type StoredSubmission,
 	type SubmissionData
-} from '$lib/submissions';
+} from '$lib/server/postgresStore';
 import { createFanToken, getFanSession, FAN_COOKIE_NAME } from '$lib/server/auth';
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
@@ -37,7 +37,7 @@ export const GET: RequestHandler = async (event) => {
 		return json({ authenticated: false });
 	}
 
-	const sub = (await getStore().getSubmission(session.submissionId)) as StoredSubmission | null;
+	const sub = (await getLegacyStore().getSubmission(session.submissionId)) as StoredSubmission | null;
 	if (!sub) {
 		event.cookies.delete(FAN_COOKIE_NAME, { path: '/' });
 		return json({ authenticated: false });
@@ -63,7 +63,7 @@ export const POST: RequestHandler = async (event) => {
 			return json({ success: false, error: 'Username and password are required' }, { status: 400 });
 		}
 
-		const store = getStore();
+		const store = getLegacyStore();
 		const sub = await store.findSubmissionByUsername(username);
 
 		if (!sub || !sub.data.user.passwordHash) {
@@ -109,7 +109,7 @@ export const PATCH: RequestHandler = async (event) => {
 		return json({ success: false, error: 'Authentication required' }, { status: 401 });
 	}
 
-	const store = getStore();
+	const store = getLegacyStore();
 	const existing = (await store.getSubmission(session.submissionId)) as StoredSubmission | null;
 	if (!existing) {
 		return json({ success: false, error: 'Submission not found' }, { status: 404 });
@@ -185,7 +185,7 @@ export const DELETE: RequestHandler = async (event) => {
 		return json({ success: false, error: 'Authentication required' }, { status: 401 });
 	}
 
-	const store = getStore();
+	const store = getLegacyStore();
 	const deleted = await store.deleteSubmission(session.submissionId);
 
 	if (deleted) {

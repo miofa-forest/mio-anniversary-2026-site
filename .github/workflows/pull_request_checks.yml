@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BUILD_NODE_VERSION: 24.19
+  BUILD_NODE_VERSION: 26.8
 
 jobs:
   lint:
@@ -38,6 +38,8 @@ jobs:
         run: npm run check
       - name: Run linter
         run: npm run lint
+      - name: Check database migrations
+        uses: polvallverdu/drizzle-migrations-check@v1
 
   test:
     name: Tests

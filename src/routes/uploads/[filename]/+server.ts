@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { getStore } from '$lib/submissions';
+import { getLegacyStore } from '$lib/server/postgresStore';
 
 export const GET: RequestHandler = async ({ params }) => {
 	const filename = params.filename;
@@ -8,7 +8,7 @@ export const GET: RequestHandler = async ({ params }) => {
 		return new Response('Invalid filename', { status: 400 });
 	}
 
-	const image = await getStore().getImage(filename);
+	const image = await getLegacyStore().getImage(filename);
 	if (!image) {
 		return new Response('Image not found', { status: 404 });
 	}

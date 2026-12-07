@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getStore, hashPassword, ContactType, SubmissionStatus } from '$lib/submissions';
+import { ContactType, SubmissionStatus } from '$lib/submissions';
+import { getLegacyStore, hashPassword } from '$lib/server/postgresStore';
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 
@@ -18,7 +19,7 @@ function getFileExtension(file: File): string {
  * Public GET: Returns all APPROVED submissions for the photo album book.
  */
 export const GET: RequestHandler = async () => {
-	const all = await getStore().getSubmissions();
+	const all = await getLegacyStore().getSubmissions();
 	const approved = all.filter((s) => s.status === SubmissionStatus.APPROVED);
 
 	const mapped = approved.map((s, index) => ({
@@ -75,7 +76,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			return json({ success: false, error: 'Food image is required' }, { status: 400 });
 		}
 
-		const store = getStore();
+		const store = getLegacyStore();
 
 		// Save food image
 		const foodExt = getFileExtension(foodImageFile);
@@ -94,21 +95,19 @@ export const POST: RequestHandler = async ({ request }) => {
 			profilePicUrl = `/uploads/${avatarFileName}`;
 		}
 
-		// Determine contact type
-		let contactType = ContactType.OTHER;
+		// Determine contact type (temporary until Phase 2 explicit selector)
+		let contactType = ContactType.DISCORD;
 		if (contact.includes('@') && contact.includes('.')) {
 			contactType = ContactType.EMAIL;
 		} else if (contact.startsWith('@') || !contact.includes('#')) {
 			contactType = ContactType.TWITTER;
-		} else if (contact.includes('#') || !contact.startsWith('@')) {
-			contactType = ContactType.DISCORD;
 		}
 
 		// Hash password for security
 		const passwordHash = hashPassword(password);
 
 		// Save to store
-		const [id, token] = await getStore().addSubmission({
+		const [id, token] = await store.addSubmission({
 			user: {
 				name: displayName,
 				country,

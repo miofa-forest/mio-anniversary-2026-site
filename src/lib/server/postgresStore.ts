@@ -2,17 +2,58 @@ import postgres from 'postgres';
 import { env } from '$env/dynamic/private';
 import {
 	ContactType,
-	getSeedSubmissions,
 	InvalidSubmissionId,
 	InvalidSubmissionToken,
-	SubmissionStatus,
-	type StoredImage,
-	type StoredSubmission,
-	type Submission,
-	type SubmissionData,
-	type SubmissionStore
+	SubmissionStatus
 } from '$lib/submissions';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+
+export interface StoredImage {
+	mimeType: string;
+	data: Buffer;
+}
+
+export interface LegacyUser {
+	readonly name?: string;
+	readonly profilePic?: string;
+	readonly contact?: { readonly type: ContactType; readonly info: string };
+	readonly country?: string;
+	readonly username?: string;
+	readonly passwordHash?: string;
+}
+
+export interface SubmissionData {
+	readonly user: LegacyUser;
+	readonly message: string;
+	readonly photo: string;
+}
+
+export interface Submission {
+	readonly id: string;
+	readonly submittedAt: Date;
+	readonly updatedAt: Date;
+	readonly data: SubmissionData;
+	readonly status: SubmissionStatus;
+	readonly moderatedBy?: string;
+}
+
+export interface StoredSubmission extends Submission {
+	token: string;
+}
+
+export function hashPassword(password: string): string {
+	const salt = randomBytes(16).toString('hex');
+	const hash = scryptSync(password, salt, 32).toString('hex');
+	return `${salt}:${hash}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+	const [salt, key] = storedHash.split(':');
+	if (!salt || !key) return false;
+	const hashedBuffer = scryptSync(password, salt, 32);
+	const keyBuffer = Buffer.from(key, 'hex');
+	return timingSafeEqual(hashedBuffer, keyBuffer);
+}
 
 interface DbRow {
 	id: string;
@@ -32,7 +73,7 @@ interface DbRow {
 	photo: string;
 }
 
-export class PostgresSubmissionStore implements SubmissionStore {
+export class LegacyPostgresSubmissionStore {
 	private sql: postgres.Sql;
 	private initPromise: Promise<void> | null = null;
 
@@ -99,46 +140,10 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 			);
 		`;
-
-		await this.sql`
-			CREATE TABLE IF NOT EXISTS app_meta (
-				key VARCHAR(64) PRIMARY KEY,
-				value TEXT NOT NULL
-			);
-		`;
-
-		const existingMeta = await this.sql<{ value: string }[]>`
-			SELECT value FROM app_meta WHERE key = 'placeholders_v1_seeded'
-		`;
-
-		if (existingMeta.length === 0) {
-			const seeds = getSeedSubmissions();
-			for (const p of seeds) {
-				await this.sql`
-					INSERT INTO submissions (
-						id, token, submitted_at, updated_at, status, moderated_by,
-						display_name, profile_pic, country, username, password_hash,
-						contact_type, contact_info, message, photo
-					) VALUES (
-						${p.id}, ${p.token}, ${p.submittedAt}, ${p.updatedAt}, ${p.status}, ${p.moderatedBy || null},
-						${p.data.user.name || null}, ${p.data.user.profilePic || null}, ${p.data.user.country || ''},
-						${p.data.user.username || null}, ${p.data.user.passwordHash || null},
-						${p.data.user.contact?.type || 'OTHER'}, ${p.data.user.contact?.info || ''},
-						${p.data.message}, ${p.data.photo}
-					)
-					ON CONFLICT (id) DO NOTHING
-				`;
-			}
-			await this.sql`
-				INSERT INTO app_meta (key, value)
-				VALUES ('placeholders_v1_seeded', 'true')
-				ON CONFLICT (key) DO NOTHING
-			`;
-		}
 	}
 
 	private mapRow(row: DbRow): StoredSubmission {
-		let contactType = ContactType.OTHER;
+		let contactType: ContactType | undefined;
 		if (row.contact_type === 'TWITTER') contactType = ContactType.TWITTER;
 		else if (row.contact_type === 'DISCORD') contactType = ContactType.DISCORD;
 		else if (row.contact_type === 'EMAIL') contactType = ContactType.EMAIL;
@@ -161,12 +166,13 @@ export class PostgresSubmissionStore implements SubmissionStore {
 					profilePic: row.profile_pic || undefined,
 					username: row.username || undefined,
 					passwordHash: row.password_hash || undefined,
-					contact: row.contact_info
-						? {
-								type: contactType,
-								info: row.contact_info
-							}
-						: undefined
+					contact:
+						contactType && row.contact_info
+							? {
+									type: contactType,
+									info: row.contact_info
+								}
+							: undefined
 				},
 				message: row.message || '',
 				photo: row.photo
@@ -338,4 +344,13 @@ export class PostgresSubmissionStore implements SubmissionStore {
 			DELETE FROM uploaded_images WHERE id = ${filename};
 		`;
 	}
+}
+
+let legacyStore: LegacyPostgresSubmissionStore | null = null;
+
+export function getLegacyStore(): LegacyPostgresSubmissionStore {
+	if (!legacyStore) {
+		legacyStore = new LegacyPostgresSubmissionStore();
+	}
+	return legacyStore;
 }

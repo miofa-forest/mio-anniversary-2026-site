@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getStore, SubmissionStatus } from '$lib/submissions';
+import { SubmissionStatus } from '$lib/submissions';
+import { getLegacyStore } from '$lib/server/postgresStore';
 import { isModeratorAuthenticated, getStaffSession } from '$lib/server/auth';
 import * as path from 'node:path';
 
@@ -20,7 +21,7 @@ export const GET: RequestHandler = async (event) => {
 	const statusParam = event.url.searchParams.get('status')?.toUpperCase();
 	const searchQuery = event.url.searchParams.get('search')?.toLowerCase().trim() || '';
 
-	const all = await getStore().getSubmissions();
+	const all = await getLegacyStore().getSubmissions();
 
 	const counts = {
 		total: all.length,
@@ -109,7 +110,7 @@ export const PATCH: RequestHandler = async (event) => {
 		}
 
 		const staffUser = getStaffSession(event);
-		await getStore().updateStatus(id, status, staffUser?.username || 'admin');
+		await getLegacyStore().updateStatus(id, status, staffUser?.username || 'admin');
 
 		return json({
 			success: true,
@@ -143,7 +144,7 @@ export const DELETE: RequestHandler = async (event) => {
 			return json({ success: false, error: 'Submission ID is required' }, { status: 400 });
 		}
 
-		const store = getStore();
+		const store = getLegacyStore();
 		const deleted = await store.deleteSubmission(id);
 		if (!deleted) {
 			return json({ success: false, error: 'Submission not found' }, { status: 404 });
