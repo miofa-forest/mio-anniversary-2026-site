@@ -485,6 +485,12 @@ export class TestSubmissionStore implements SubmissionStore {
 		if (idx == -1) {
 			throw new InvalidSubmissionId();
 		}
+		if (
+			this.#submissions[idx].status === SubmissionStatus.WITHDRAWN &&
+			status !== SubmissionStatus.WITHDRAWN
+		) {
+			throw new InvalidStatusTransition('Withdrawn submissions cannot be republished.');
+		}
 		this.#submissions[idx] = {
 			...this.#submissions[idx],
 			updatedAt: new Date(),

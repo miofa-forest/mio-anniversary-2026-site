@@ -15,7 +15,7 @@
 
 	let currentSpread = $state(0);
 	let mode = $state<'single' | 'double'>('single');
-	let albumElement: HTMLElement | null = null;
+	let albumElement = $state<HTMLElement | null>(null);
 	let totalPages = $state(6); // Will be dynamically updated based on leaves count
 
 	// Selected photo for the polaroid / message popup

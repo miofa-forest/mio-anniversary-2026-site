@@ -1,7 +1,12 @@
 import * as v from 'valibot';
 import { error } from '@sveltejs/kit';
 import { form, getRequestEvent, query } from '$app/server';
-import { getStore, InvalidSubmissionId, SubmissionStatus } from '$lib/submissions';
+import {
+	getStore,
+	InvalidStatusTransition,
+	InvalidSubmissionId,
+	SubmissionStatus
+} from '$lib/submissions';
 import { isModeratorAuthenticated } from '$lib/server/auth';
 
 function requireModerator(): void {
@@ -40,6 +45,9 @@ export const setSubmissionStatus = form(
 		} catch (err) {
 			if (err instanceof InvalidSubmissionId) {
 				return { success: false as const, error: 'Submission not found.' };
+			}
+			if (err instanceof InvalidStatusTransition) {
+				return { success: false as const, error: err.message };
 			}
 			throw err;
 		}

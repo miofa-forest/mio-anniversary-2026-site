@@ -459,18 +459,29 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	}
 
 	async updateStatus(id: string, status: SubmissionStatus): Promise<void> {
-		const [updated] = await this.#db
-			.update(submissionsTable)
-			.set({
-				updatedAt: sql`now()`,
-				status
-			})
-			.where(eq(submissionsTable.id, id))
-			.returning({ id: submissionsTable.id });
+		await this.#db.transaction(async (tx) => {
+			const [existing] = await tx
+				.select({ id: submissionsTable.id, status: submissionsTable.status })
+				.from(submissionsTable)
+				.where(eq(submissionsTable.id, id))
+				.for('update');
 
-		if (!updated) {
-			throw new InvalidSubmissionId();
-		}
+			if (!existing) {
+				throw new InvalidSubmissionId();
+			}
+
+			if (existing.status === SubmissionStatus.WITHDRAWN && status !== SubmissionStatus.WITHDRAWN) {
+				throw new InvalidStatusTransition('Withdrawn submissions cannot be republished.');
+			}
+
+			await tx
+				.update(submissionsTable)
+				.set({
+					updatedAt: sql`now()`,
+					status
+				})
+				.where(eq(submissionsTable.id, id));
+		});
 	}
 
 	async getPublicAsset(assetId: string): Promise<StoredAsset | undefined> {

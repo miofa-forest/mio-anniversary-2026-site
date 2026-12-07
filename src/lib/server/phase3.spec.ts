@@ -79,6 +79,9 @@ describe('Phase 3: Server-Enforced Lifecycle Transitions & Token Lookup', () => 
 			})
 		).rejects.toThrow(InvalidStatusTransition);
 		await expect(store.withdrawSubmission(id, token)).rejects.toThrow(InvalidStatusTransition);
+		await expect(store.updateStatus(id, SubmissionStatus.APPROVED)).rejects.toThrow(
+			InvalidStatusTransition
+		);
 		await expect(store.withdrawSubmission(id, 'wrong-token')).rejects.toThrow(
 			InvalidSubmissionToken
 		);
