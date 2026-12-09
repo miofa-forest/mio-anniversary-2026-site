@@ -32,7 +32,7 @@ COPY drizzle ./drizzle
 COPY --from=build /app/build ./build
 COPY --from=build /app/sbom ./sbom
 
-USER node
+USER 1000:1000
 
 CMD [ "node", "build" ]
 
