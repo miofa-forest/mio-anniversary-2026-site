@@ -32,6 +32,8 @@ COPY drizzle ./drizzle
 COPY --from=build /app/build ./build
 COPY --from=build /app/sbom ./sbom
 
+USER node
+
 CMD [ "node", "build" ]
 
 EXPOSE 3000
