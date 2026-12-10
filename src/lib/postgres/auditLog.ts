@@ -63,9 +63,9 @@ export class PostgresAuditLog implements AuditLog {
 			const rows = await this.#db
 				.select()
 				.from(auditLogTable)
-				.limit(20) // Batch size
 				.where(gt(auditLogTable.logId, lastId))
-				.orderBy(auditLogTable.logId);
+				.orderBy(auditLogTable.logId)
+				.limit(20); // Batch size
 
 			rowCount = rows.length;
 			if (rowCount > 0) {
@@ -81,5 +81,39 @@ export class PostgresAuditLog implements AuditLog {
 				}
 			}
 		} while (rowCount > 0);
+	}
+
+	async getEntryPage({
+		page,
+		pageSize
+	}: {
+		page: number;
+		pageSize: number;
+	}): Promise<readonly [page: AuditLogEntry[], entryCount: number]> {
+		// Use a transaction so the page data and entry count are consistent
+		const { rows, entryCount } = await this.#db.transaction(
+			async (tx) => {
+				const rows = await tx
+					.select()
+					.from(auditLogTable)
+					.orderBy(auditLogTable.logId)
+					.offset(pageSize * page)
+					.limit(pageSize);
+				const entryCount = await tx.$count(auditLogTable);
+				return { rows, entryCount };
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+		);
+
+		return [
+			rows.map((row) => ({
+				logId: row.logId,
+				timestamp: row.timestamp,
+				actor: row.actor,
+				eventType: row.eventType,
+				eventData: row.eventData as object
+			})),
+			entryCount
+		];
 	}
 }

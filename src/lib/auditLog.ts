@@ -52,6 +52,21 @@ export interface AuditLog {
 	 * @returns The recorded events
 	 */
 	getEntries(): AsyncIterableIterator<AuditLogEntry>;
+
+	/**
+	 * Retrieves a page of the audit log.
+	 *
+	 * @returns The entries in the page and the total number of entries in the log
+	 */
+	getEntryPage({
+		page,
+		pageSize
+	}: {
+		/** The page to retrieve */
+		page: number;
+		/** The page size to use */
+		pageSize: number;
+	}): Promise<readonly [page: AuditLogEntry[], entryCount: number]>;
 }
 
 /** The active log */
