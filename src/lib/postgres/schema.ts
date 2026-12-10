@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const submissionStatusEnum = pgEnum('submissionStatus', ['PENDING', 'APPROVED', 'DENIED']);
 
@@ -30,3 +30,13 @@ export const submissionsTable = pgTable(
 		check('contact_completeness', sql`("userContactType" IS NULL) = ("userContactInfo" IS NULL)`)
 	]
 );
+
+export const auditLogTable = pgTable('auditLog', {
+	logId: uuid()
+		.primaryKey()
+		.default(sql`uuidv7()`),
+	timestamp: timestamp({ withTimezone: true }).notNull().defaultNow(),
+	actor: text().notNull(),
+	eventType: text().notNull(),
+	eventData: jsonb().notNull()
+});

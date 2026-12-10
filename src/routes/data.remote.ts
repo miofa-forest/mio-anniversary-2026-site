@@ -3,9 +3,13 @@ import { form, query } from '$app/server';
 import {
 	getStore as getSubmissionStore,
 	InvalidSubmissionId,
-	InvalidSubmissionToken
+	InvalidSubmissionToken,
+	type SubmissionData
 } from '$lib/submissions';
 import { getStore as getAssetStore } from '$lib/assetStore';
+import { getLog } from '$lib/auditLog';
+
+const LOG_ACTOR = '<user>';
 
 /**
  * Encodes the edit token to give to the user.
@@ -95,10 +99,19 @@ export const newSubmission = form(
 			},
 			data: photo
 		});
-		const [id, token] = await getSubmissionStore().addSubmission({
+		const submission: SubmissionData = {
 			user: {},
 			message: message,
 			photo: photoAssetId
+		};
+		const [id, token] = await getSubmissionStore().addSubmission(submission);
+		getLog().addEntry({
+			actor: LOG_ACTOR,
+			eventType: 'SUBMISSION_ADDED',
+			eventData: {
+				submissionId: id,
+				submissionData: submission
+			}
 		});
 		return {
 			editToken: encodeEditToken(id, token)
@@ -114,10 +127,19 @@ export const editSubmission = form(
 	async ({ message, editToken }) => {
 		try {
 			const [id, token] = decodeEditToken(editToken);
-			await getSubmissionStore().editSubmission(id, token, {
+			const submission = {
 				user: {},
 				message: message,
 				photo: crypto.randomUUID()
+			};
+			await getSubmissionStore().editSubmission(id, token, submission);
+			getLog().addEntry({
+				actor: LOG_ACTOR,
+				eventType: 'SUBMISSION_EDITED',
+				eventData: {
+					submissionId: id,
+					submissionData: submission
+				}
 			});
 		} catch (error) {
 			if (
