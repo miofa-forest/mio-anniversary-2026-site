@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BUILD_NODE_VERSION: 26.8
+  BUILD_NODE_VERSION: 26.14
 
 jobs:
   lint:
