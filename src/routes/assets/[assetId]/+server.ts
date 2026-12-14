@@ -1,7 +1,6 @@
 import * as v from 'valibot';
 import type { RequestHandler } from './$types';
 import { getStore } from '$lib/submissions';
-import { isModeratorAuthenticated } from '$lib/server/auth';
 
 const UuidSchema = v.pipe(v.string(), v.uuid());
 
@@ -76,13 +75,10 @@ export const GET: RequestHandler = async (event) => {
 
 	const assetId = parsed.output;
 	const store = getStore();
-	const isModerator = isModeratorAuthenticated(event);
 
 	let asset;
 	try {
-		asset = isModerator
-			? await store.getAssetForModerator(assetId)
-			: await store.getPublicAsset(assetId);
+		asset = await store.getPublicAsset(assetId);
 	} catch (err) {
 		if (isDatabaseUnavailableError(err)) {
 			console.error('Asset lookup failed (database unavailable):', err);
@@ -120,7 +116,7 @@ export const GET: RequestHandler = async (event) => {
 		headers: {
 			'Content-Type': asset.mimeType,
 			'X-Content-Type-Options': 'nosniff',
-			'Cache-Control': isModerator ? 'private, no-store' : 'public, max-age=300, must-revalidate'
+			'Cache-Control': 'public, max-age=300, must-revalidate'
 		}
 	});
 };

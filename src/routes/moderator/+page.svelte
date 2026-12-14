@@ -21,16 +21,6 @@
 		photo: string;
 	}
 
-	// Authentication state
-	let authChecking = $state(true);
-	let isAuthenticated = $state(false);
-	let enteredUsername = $state('admin');
-	let enteredPassword = $state('');
-	let currentUser = $state<{ username: string; role: string } | null>(null);
-	let authError = $state('');
-	let isLoggingIn = $state(false);
-	let showPassword = $state(false);
-
 	// Dashboard state
 	let submissions = $state<SubmissionItem[]>([]);
 	let counts = $derived({
@@ -62,72 +52,6 @@
 	let deleteModalItem = $state<SubmissionItem | null>(null);
 	let previewPhotoItem = $state<SubmissionItem | null>(null);
 	let isActionPending = $state(false);
-
-	async function checkAuth() {
-		authChecking = true;
-		try {
-			const res = await fetch('/api/moderator/auth');
-			const data = await res.json();
-			if (data.authenticated) {
-				isAuthenticated = true;
-				currentUser = data.user;
-				await loadSubmissions();
-			} else {
-				isAuthenticated = false;
-				currentUser = null;
-			}
-		} catch {
-			isAuthenticated = false;
-			currentUser = null;
-		} finally {
-			authChecking = false;
-		}
-	}
-
-	async function login(event: SubmitEvent) {
-		event.preventDefault();
-		if (!enteredPassword.trim()) return;
-
-		isLoggingIn = true;
-		authError = '';
-
-		try {
-			const res = await fetch('/api/moderator/auth', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					username: enteredUsername.trim() || 'admin',
-					password: enteredPassword
-				})
-			});
-			const data = await res.json();
-
-			if (data.success) {
-				isAuthenticated = true;
-				currentUser = data.user;
-				enteredPassword = '';
-				await loadSubmissions();
-			} else {
-				authError = data.error || 'Invalid staff credentials';
-			}
-		} catch {
-			authError = 'Connection failed. Please try again.';
-		} finally {
-			isLoggingIn = false;
-		}
-	}
-
-	async function logout() {
-		try {
-			await fetch('/api/moderator/auth', { method: 'DELETE' });
-		} catch (err) {
-			console.error('Logout error:', err);
-		} finally {
-			isAuthenticated = false;
-			currentUser = null;
-			submissions = [];
-		}
-	}
 
 	async function loadSubmissions() {
 		isLoading = true;
@@ -178,10 +102,6 @@
 			return isoString;
 		}
 	}
-
-	onMount(() => {
-		checkAuth();
-	});
 </script>
 
 <svelte:head>
@@ -189,497 +109,429 @@
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-{#if authChecking}
-	<div class="auth-loading-state">
-		<div class="spinner"></div>
-		<p>Checking staff authorization...</p>
-	</div>
-{:else if !isAuthenticated}
-	<!-- STAFF ACCOUNT SIGN-IN GATE -->
-	<div class="auth-gate-page">
-		<div class="auth-gate-card">
-			<span class="auth-badge">STAFF AREA</span>
-			<h2>Staff Sign-In</h2>
-			<p class="auth-desc">
-				Sign in with your staff account to review, approve, and manage submissions for Ookami Mio's
-				8th Anniversary book.
-			</p>
+<!-- AUTHENTICATED MODERATOR DASHBOARD -->
+<div class="moderator-dashboard">
+    <!-- TOP BAR -->
+    <header class="dashboard-header">
+        <div class="header-left">
+            <span class="badge">STAFF DASHBOARD</span>
+            <h1>Photo Album Moderation Panel</h1>
+            <p>
+                Review, verify, approve, and manage submissions for Mio's 8th Anniversary Travel Book.
+            </p>
+        </div>
+        <div class="header-actions">
+            <span class="staff-badge">
+                @{"TODO"}
+            </span>
+            <a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
+            <a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
+            <button class="refresh-btn" onclick={loadSubmissions} disabled={isLoading}>
+                {isLoading ? 'Refreshing...' : 'Refresh'}
+            </button>
+            <!-- TODO:
+            <SignOut>
+                <div slot="submitButton" class="logout-btn">Sign Out</div>
+            </SignOut> 
+            -->
+        </div>
+    </header>
 
-			<form class="auth-form" onsubmit={login}>
-				<div class="form-group" style="margin-bottom: 14px;">
-					<label for="username-input">Staff Username</label>
-					<input
-						type="text"
-						id="username-input"
-						class="text-input"
-						placeholder="admin"
-						bind:value={enteredUsername}
-						autocomplete="username"
-						required
-					/>
-				</div>
+    <!-- STATS CARDS -->
+    <section class="metrics-grid">
+        <button
+            type="button"
+            class="metric-card"
+            class:selected={currentFilter === 'ALL'}
+            onclick={() => setFilter('ALL')}
+        >
+            <span class="metric-label">Total Submissions</span>
+            <span class="metric-value">{counts.total}</span>
+        </button>
+        <button
+            type="button"
+            class="metric-card card-pending"
+            class:selected={currentFilter === 'PENDING'}
+            onclick={() => setFilter('PENDING')}
+        >
+            <span class="metric-label">Needs Review (Pending)</span>
+            <span class="metric-value">{counts.pending}</span>
+            {#if counts.pending > 0}
+                <span class="metric-alert">Action required</span>
+            {/if}
+        </button>
+        <button
+            type="button"
+            class="metric-card card-approved"
+            class:selected={currentFilter === 'APPROVED'}
+            onclick={() => setFilter('APPROVED')}
+        >
+            <span class="metric-label">Approved for Album</span>
+            <span class="metric-value">{counts.approved}</span>
+        </button>
+        <button
+            type="button"
+            class="metric-card card-denied"
+            class:selected={currentFilter === 'DENIED'}
+            onclick={() => setFilter('DENIED')}
+        >
+            <span class="metric-label">Declined / Denied</span>
+            <span class="metric-value">{counts.denied}</span>
+        </button>
+    </section>
 
-				<div class="form-group">
-					<label for="passkey-input">Staff Password</label>
-					<div class="passkey-wrapper">
-						<input
-							type={showPassword ? 'text' : 'password'}
-							id="passkey-input"
-							placeholder="Enter staff password..."
-							bind:value={enteredPassword}
-							autocomplete="current-password"
-							required
-						/>
-						<button
-							type="button"
-							class="toggle-eye-btn"
-							onclick={() => (showPassword = !showPassword)}
-							aria-label={showPassword ? 'Hide password' : 'Show password'}
-						>
-							{showPassword ? 'Hide' : 'Show'}
-						</button>
-					</div>
-				</div>
+    <!-- FEEDBACK NOTIFICATIONS -->
+    {#if actionMessage}
+        <div class="banner banner-success">{actionMessage}</div>
+    {/if}
+    {#if errorMessage}
+        <div class="banner banner-error">{errorMessage}</div>
+    {/if}
 
-				{#if authError}
-					<div class="auth-error-msg">
-						{authError}
-					</div>
-				{/if}
+    <!-- CONTROLS & SEARCH BAR -->
+    <div class="filter-controls-row">
+        <!-- FILTER TABS -->
+        <div class="filter-tabs">
+            <button
+                type="button"
+                class="tab-btn"
+                class:active={currentFilter === 'ALL'}
+                onclick={() => setFilter('ALL')}
+            >
+                All ({counts.total})
+            </button>
+            <button
+                type="button"
+                class="tab-btn tab-pending"
+                class:active={currentFilter === 'PENDING'}
+                onclick={() => setFilter('PENDING')}
+            >
+                Pending ({counts.pending})
+            </button>
+            <button
+                type="button"
+                class="tab-btn tab-approved"
+                class:active={currentFilter === 'APPROVED'}
+                onclick={() => setFilter('APPROVED')}
+            >
+                Approved ({counts.approved})
+            </button>
+            <button
+                type="button"
+                class="tab-btn tab-denied"
+                class:active={currentFilter === 'DENIED'}
+                onclick={() => setFilter('DENIED')}
+            >
+                Denied ({counts.denied})
+            </button>
+            <button
+                type="button"
+                class="tab-btn"
+                class:active={currentFilter === 'WITHDRAWN'}
+                onclick={() => setFilter('WITHDRAWN')}
+            >
+                Withdrawn ({counts.withdrawn})
+            </button>
+        </div>
 
-				<button type="submit" class="unlock-btn" disabled={isLoggingIn}>
-					{isLoggingIn ? 'Signing In...' : 'Sign In to Staff Panel →'}
-				</button>
-			</form>
+        <!-- SEARCH INPUT -->
+        <div class="search-box">
+            <input
+                type="text"
+                placeholder="Search by name, country, contact, message..."
+                bind:value={searchQuery}
+            />
+            {#if searchQuery}
+                <button
+                    type="button"
+                    class="clear-search-btn"
+                    onclick={() => {
+                        searchQuery = '';
+                    }}>&times;</button
+                >
+            {/if}
+        </div>
+    </div>
 
-			<div class="auth-footer-nav">
-				<a href={resolve('/')} class="back-link">&larr; Return to Anniversary Book</a>
-			</div>
-		</div>
-	</div>
-{:else}
-	<!-- AUTHENTICATED MODERATOR DASHBOARD -->
-	<div class="moderator-dashboard">
-		<!-- TOP BAR -->
-		<header class="dashboard-header">
-			<div class="header-left">
-				<span class="badge">STAFF DASHBOARD</span>
-				<h1>Photo Album Moderation Panel</h1>
-				<p>
-					Review, verify, approve, and manage submissions for Mio's 8th Anniversary Travel Book.
-				</p>
-			</div>
-			<div class="header-actions">
-				<span class="staff-badge">
-					@{currentUser?.username || 'admin'} ({currentUser?.role || 'staff'})
-				</span>
-				<a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
-				<a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
-				<button class="refresh-btn" onclick={loadSubmissions} disabled={isLoading}>
-					{isLoading ? 'Refreshing...' : 'Refresh'}
-				</button>
-				<button type="button" class="logout-btn" onclick={logout} title="Log out and end session">
-					Sign Out
-				</button>
-			</div>
-		</header>
+    <!-- TABLE CONTAINER -->
+    <div class="table-container">
+        {#if isLoading}
+            <div class="empty-state">
+                <p>Loading entries...</p>
+            </div>
+        {:else if filteredSubmissions.length === 0}
+            <div class="empty-state">
+                <p>No submissions found matching the current filter or search criteria.</p>
+            </div>
+        {:else}
+            <table class="submissions-table">
+                <thead>
+                    <tr>
+                        <th>Photo / Image</th>
+                        <th>Submitter & Region</th>
+                        <th>Contact</th>
+                        <th>Anniversary Message</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each filteredSubmissions as sub (sub.id)}
+                        <tr class="status-row-{sub.status.toLowerCase()}">
+                            <!-- 1. PHOTO THUMBNAIL -->
+                            <td class="photo-cell">
+                                <button
+                                    type="button"
+                                    class="photo-thumb-btn"
+                                    onclick={() => (previewPhotoItem = sub)}
+                                    title="Click to view full photo"
+                                >
+                                    <img src={sub.photo} alt="Submission photo" />
+                                    <span class="zoom-pill">Zoom</span>
+                                </button>
+                            </td>
 
-		<!-- STATS CARDS -->
-		<section class="metrics-grid">
-			<button
-				type="button"
-				class="metric-card"
-				class:selected={currentFilter === 'ALL'}
-				onclick={() => setFilter('ALL')}
-			>
-				<span class="metric-label">Total Submissions</span>
-				<span class="metric-value">{counts.total}</span>
-			</button>
-			<button
-				type="button"
-				class="metric-card card-pending"
-				class:selected={currentFilter === 'PENDING'}
-				onclick={() => setFilter('PENDING')}
-			>
-				<span class="metric-label">Needs Review (Pending)</span>
-				<span class="metric-value">{counts.pending}</span>
-				{#if counts.pending > 0}
-					<span class="metric-alert">Action required</span>
-				{/if}
-			</button>
-			<button
-				type="button"
-				class="metric-card card-approved"
-				class:selected={currentFilter === 'APPROVED'}
-				onclick={() => setFilter('APPROVED')}
-			>
-				<span class="metric-label">Approved for Album</span>
-				<span class="metric-value">{counts.approved}</span>
-			</button>
-			<button
-				type="button"
-				class="metric-card card-denied"
-				class:selected={currentFilter === 'DENIED'}
-				onclick={() => setFilter('DENIED')}
-			>
-				<span class="metric-label">Declined / Denied</span>
-				<span class="metric-value">{counts.denied}</span>
-			</button>
-		</section>
+                            <!-- 2. SUBMITTER & REGION -->
+                            <td class="user-cell">
+                                <div class="user-row">
+                                    {#if sub.user.profilePic}
+                                        <img src={sub.user.profilePic} alt="Avatar" class="table-avatar" />
+                                    {:else}
+                                        <span class="table-avatar avatar-fallback" aria-hidden="true">
+                                            {(sub.user.name || 'M').slice(0, 1).toUpperCase()}
+                                        </span>
+                                    {/if}
+                                    <div>
+                                        <div class="user-name">{sub.user.name || 'Anonymous Miofa'}</div>
+                                        <div class="user-country">{sub.user.country || 'Unknown'}</div>
+                                    </div>
+                                </div>
+                            </td>
 
-		<!-- FEEDBACK NOTIFICATIONS -->
-		{#if actionMessage}
-			<div class="banner banner-success">{actionMessage}</div>
-		{/if}
-		{#if errorMessage}
-			<div class="banner banner-error">{errorMessage}</div>
-		{/if}
+                            <!-- 3. OPTIONAL CONTACT FOR VERIFICATION -->
+                            <td class="contact-cell">
+                                {#if sub.user.contact}
+                                    <div class="contact-tag">
+                                        <span class="contact-type">[{sub.user.contact.type}]</span>
+                                        <span class="contact-info">{sub.user.contact.info}</span>
+                                    </div>
+                                {:else}
+                                    <span class="contact-info">None</span>
+                                {/if}
+                            </td>
 
-		<!-- CONTROLS & SEARCH BAR -->
-		<div class="filter-controls-row">
-			<!-- FILTER TABS -->
-			<div class="filter-tabs">
-				<button
-					type="button"
-					class="tab-btn"
-					class:active={currentFilter === 'ALL'}
-					onclick={() => setFilter('ALL')}
-				>
-					All ({counts.total})
-				</button>
-				<button
-					type="button"
-					class="tab-btn tab-pending"
-					class:active={currentFilter === 'PENDING'}
-					onclick={() => setFilter('PENDING')}
-				>
-					Pending ({counts.pending})
-				</button>
-				<button
-					type="button"
-					class="tab-btn tab-approved"
-					class:active={currentFilter === 'APPROVED'}
-					onclick={() => setFilter('APPROVED')}
-				>
-					Approved ({counts.approved})
-				</button>
-				<button
-					type="button"
-					class="tab-btn tab-denied"
-					class:active={currentFilter === 'DENIED'}
-					onclick={() => setFilter('DENIED')}
-				>
-					Denied ({counts.denied})
-				</button>
-				<button
-					type="button"
-					class="tab-btn"
-					class:active={currentFilter === 'WITHDRAWN'}
-					onclick={() => setFilter('WITHDRAWN')}
-				>
-					Withdrawn ({counts.withdrawn})
-				</button>
-			</div>
+                            <!-- 4. MESSAGE -->
+                            <td class="message-cell">
+                                <div class="message-text">"{sub.message}"</div>
+                            </td>
 
-			<!-- SEARCH INPUT -->
-			<div class="search-box">
-				<input
-					type="text"
-					placeholder="Search by name, country, contact, message..."
-					bind:value={searchQuery}
-				/>
-				{#if searchQuery}
-					<button
-						type="button"
-						class="clear-search-btn"
-						onclick={() => {
-							searchQuery = '';
-						}}>&times;</button
-					>
-				{/if}
-			</div>
-		</div>
+                            <!-- 5. DATE -->
+                            <td class="date-cell">
+                                <span class="date-time">{formatDate(sub.submittedAt)}</span>
+                            </td>
 
-		<!-- TABLE CONTAINER -->
-		<div class="table-container">
-			{#if isLoading}
-				<div class="empty-state">
-					<p>Loading entries...</p>
-				</div>
-			{:else if filteredSubmissions.length === 0}
-				<div class="empty-state">
-					<p>No submissions found matching the current filter or search criteria.</p>
-				</div>
-			{:else}
-				<table class="submissions-table">
-					<thead>
-						<tr>
-							<th>Photo / Image</th>
-							<th>Submitter & Region</th>
-							<th>Contact</th>
-							<th>Anniversary Message</th>
-							<th>Date</th>
-							<th>Status</th>
-							<th>Actions</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each filteredSubmissions as sub (sub.id)}
-							<tr class="status-row-{sub.status.toLowerCase()}">
-								<!-- 1. PHOTO THUMBNAIL -->
-								<td class="photo-cell">
-									<button
-										type="button"
-										class="photo-thumb-btn"
-										onclick={() => (previewPhotoItem = sub)}
-										title="Click to view full photo"
-									>
-										<img src={sub.photo} alt="Submission photo" />
-										<span class="zoom-pill">Zoom</span>
-									</button>
-								</td>
+                            <!-- 6. STATUS BADGE -->
+                            <td class="status-cell">
+                                <span class="status-badge badge-{sub.status.toLowerCase()}">
+                                    {sub.status}
+                                </span>
+                            </td>
 
-								<!-- 2. SUBMITTER & REGION -->
-								<td class="user-cell">
-									<div class="user-row">
-										{#if sub.user.profilePic}
-											<img src={sub.user.profilePic} alt="Avatar" class="table-avatar" />
-										{:else}
-											<span class="table-avatar avatar-fallback" aria-hidden="true">
-												{(sub.user.name || 'M').slice(0, 1).toUpperCase()}
-											</span>
-										{/if}
-										<div>
-											<div class="user-name">{sub.user.name || 'Anonymous Miofa'}</div>
-											<div class="user-country">{sub.user.country || 'Unknown'}</div>
-										</div>
-									</div>
-								</td>
+                            <!-- 7. ACTIONS -->
+                            <td class="actions-cell">
+                                <div class="action-buttons">
+                                    {#if sub.status !== 'APPROVED' && sub.status !== 'WITHDRAWN'}
+                                        <form
+                                            {...setSubmissionStatus
+                                                .for(`approve-${sub.id}`)
+                                                .enhance(async ({ submit }) => {
+                                                    isActionPending = true;
+                                                    actionMessage = '';
+                                                    errorMessage = '';
+                                                    try {
+                                                        await submit();
+                                                        const res = setSubmissionStatus.for(`approve-${sub.id}`).result;
+                                                        if (res?.success) {
+                                                            actionMessage = 'Submission marked as APPROVED';
+                                                            await loadSubmissions();
+                                                        } else {
+                                                            errorMessage = res?.error || 'Failed to approve submission';
+                                                        }
+                                                    } catch {
+                                                        errorMessage = 'Failed to execute status change';
+                                                    } finally {
+                                                        isActionPending = false;
+                                                    }
+                                                })}
+                                        >
+                                            <input type="hidden" name="id" value={sub.id} />
+                                            <input type="hidden" name="status" value="APPROVED" />
+                                            <button
+                                                type="submit"
+                                                class="btn-action btn-approve"
+                                                disabled={isActionPending}
+                                            >
+                                                Approve
+                                            </button>
+                                        </form>
+                                    {/if}
 
-								<!-- 3. OPTIONAL CONTACT FOR VERIFICATION -->
-								<td class="contact-cell">
-									{#if sub.user.contact}
-										<div class="contact-tag">
-											<span class="contact-type">[{sub.user.contact.type}]</span>
-											<span class="contact-info">{sub.user.contact.info}</span>
-										</div>
-									{:else}
-										<span class="contact-info">None</span>
-									{/if}
-								</td>
+                                    {#if sub.status !== 'DENIED' && sub.status !== 'WITHDRAWN'}
+                                        <form
+                                            {...setSubmissionStatus
+                                                .for(`deny-${sub.id}`)
+                                                .enhance(async ({ submit }) => {
+                                                    isActionPending = true;
+                                                    actionMessage = '';
+                                                    errorMessage = '';
+                                                    try {
+                                                        await submit();
+                                                        const res = setSubmissionStatus.for(`deny-${sub.id}`).result;
+                                                        if (res?.success) {
+                                                            actionMessage = 'Submission marked as DENIED';
+                                                            await loadSubmissions();
+                                                        } else {
+                                                            errorMessage = res?.error || 'Failed to deny submission';
+                                                        }
+                                                    } catch {
+                                                        errorMessage = 'Failed to execute status change';
+                                                    } finally {
+                                                        isActionPending = false;
+                                                    }
+                                                })}
+                                        >
+                                            <input type="hidden" name="id" value={sub.id} />
+                                            <input type="hidden" name="status" value="DENIED" />
+                                            <button
+                                                type="submit"
+                                                class="btn-action btn-deny"
+                                                disabled={isActionPending}
+                                            >
+                                                Deny
+                                            </button>
+                                        </form>
+                                    {/if}
 
-								<!-- 4. MESSAGE -->
-								<td class="message-cell">
-									<div class="message-text">"{sub.message}"</div>
-								</td>
+                                    <button
+                                        type="button"
+                                        class="btn-action btn-delete"
+                                        onclick={() => (deleteModalItem = sub)}
+                                        disabled={isActionPending}
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        {/if}
+    </div>
 
-								<!-- 5. DATE -->
-								<td class="date-cell">
-									<span class="date-time">{formatDate(sub.submittedAt)}</span>
-								</td>
+    <!-- DELETE CONFIRMATION MODAL -->
+    {#if deleteModalItem}
+        <div
+            class="modal-backdrop"
+            onclick={() => (deleteModalItem = null)}
+            onkeydown={(e) => e.key === 'Escape' && (deleteModalItem = null)}
+            role="dialog"
+            aria-modal="true"
+            tabindex="-1"
+        >
+            <div
+                class="confirm-modal"
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
+                role="document"
+                tabindex="0"
+            >
+                <h3 style="color: #ef4444; margin-top: 0;">Confirm Permanent Deletion</h3>
+                <p>
+                    Are you sure you want to delete the submission from
+                    <strong>{deleteModalItem.user.name || 'Anonymous Miofa'}</strong>
+                    ({deleteModalItem.user.country})?
+                </p>
+                <p class="modal-warning">
+                    This will permanently remove the entry and delete its uploaded image. This action cannot
+                    be undone.
+                </p>
+                <form
+                    class="modal-buttons"
+                    {...deleteSubmission.enhance(async ({ submit }) => {
+                        isActionPending = true;
+                        actionMessage = '';
+                        errorMessage = '';
+                        try {
+                            await submit();
+                            const res = deleteSubmission.result;
+                            if (res?.success) {
+                                actionMessage = 'Submission deleted';
+                                deleteModalItem = null;
+                                await loadSubmissions();
+                            } else {
+                                errorMessage = res?.error || 'Failed to delete submission';
+                            }
+                        } catch {
+                            errorMessage = 'Server error deleting submission';
+                        } finally {
+                            isActionPending = false;
+                        }
+                    })}
+                >
+                    <input type="hidden" name="id" value={deleteModalItem.id} />
+                    <button
+                        type="button"
+                        class="modal-btn btn-cancel"
+                        onclick={() => (deleteModalItem = null)}
+                        disabled={isActionPending}
+                    >
+                        Cancel
+                    </button>
+                    <button type="submit" class="modal-btn btn-confirm-delete" disabled={isActionPending}>
+                        {isActionPending ? 'Deleting...' : 'Yes, Delete Entry'}
+                    </button>
+                </form>
+            </div>
+        </div>
+    {/if}
 
-								<!-- 6. STATUS BADGE -->
-								<td class="status-cell">
-									<span class="status-badge badge-{sub.status.toLowerCase()}">
-										{sub.status}
-									</span>
-								</td>
-
-								<!-- 7. ACTIONS -->
-								<td class="actions-cell">
-									<div class="action-buttons">
-										{#if sub.status !== 'APPROVED' && sub.status !== 'WITHDRAWN'}
-											<form
-												{...setSubmissionStatus
-													.for(`approve-${sub.id}`)
-													.enhance(async ({ submit }) => {
-														isActionPending = true;
-														actionMessage = '';
-														errorMessage = '';
-														try {
-															await submit();
-															const res = setSubmissionStatus.for(`approve-${sub.id}`).result;
-															if (res?.success) {
-																actionMessage = 'Submission marked as APPROVED';
-																await loadSubmissions();
-															} else {
-																errorMessage = res?.error || 'Failed to approve submission';
-															}
-														} catch {
-															errorMessage = 'Failed to execute status change';
-														} finally {
-															isActionPending = false;
-														}
-													})}
-											>
-												<input type="hidden" name="id" value={sub.id} />
-												<input type="hidden" name="status" value="APPROVED" />
-												<button
-													type="submit"
-													class="btn-action btn-approve"
-													disabled={isActionPending}
-												>
-													Approve
-												</button>
-											</form>
-										{/if}
-
-										{#if sub.status !== 'DENIED' && sub.status !== 'WITHDRAWN'}
-											<form
-												{...setSubmissionStatus
-													.for(`deny-${sub.id}`)
-													.enhance(async ({ submit }) => {
-														isActionPending = true;
-														actionMessage = '';
-														errorMessage = '';
-														try {
-															await submit();
-															const res = setSubmissionStatus.for(`deny-${sub.id}`).result;
-															if (res?.success) {
-																actionMessage = 'Submission marked as DENIED';
-																await loadSubmissions();
-															} else {
-																errorMessage = res?.error || 'Failed to deny submission';
-															}
-														} catch {
-															errorMessage = 'Failed to execute status change';
-														} finally {
-															isActionPending = false;
-														}
-													})}
-											>
-												<input type="hidden" name="id" value={sub.id} />
-												<input type="hidden" name="status" value="DENIED" />
-												<button
-													type="submit"
-													class="btn-action btn-deny"
-													disabled={isActionPending}
-												>
-													Deny
-												</button>
-											</form>
-										{/if}
-
-										<button
-											type="button"
-											class="btn-action btn-delete"
-											onclick={() => (deleteModalItem = sub)}
-											disabled={isActionPending}
-										>
-											Delete
-										</button>
-									</div>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			{/if}
-		</div>
-
-		<!-- DELETE CONFIRMATION MODAL -->
-		{#if deleteModalItem}
-			<div
-				class="modal-backdrop"
-				onclick={() => (deleteModalItem = null)}
-				onkeydown={(e) => e.key === 'Escape' && (deleteModalItem = null)}
-				role="dialog"
-				aria-modal="true"
-				tabindex="-1"
-			>
-				<div
-					class="confirm-modal"
-					onclick={(e) => e.stopPropagation()}
-					onkeydown={(e) => e.stopPropagation()}
-					role="document"
-					tabindex="0"
-				>
-					<h3 style="color: #ef4444; margin-top: 0;">Confirm Permanent Deletion</h3>
-					<p>
-						Are you sure you want to delete the submission from
-						<strong>{deleteModalItem.user.name || 'Anonymous Miofa'}</strong>
-						({deleteModalItem.user.country})?
-					</p>
-					<p class="modal-warning">
-						This will permanently remove the entry and delete its uploaded image. This action cannot
-						be undone.
-					</p>
-					<form
-						class="modal-buttons"
-						{...deleteSubmission.enhance(async ({ submit }) => {
-							isActionPending = true;
-							actionMessage = '';
-							errorMessage = '';
-							try {
-								await submit();
-								const res = deleteSubmission.result;
-								if (res?.success) {
-									actionMessage = 'Submission deleted';
-									deleteModalItem = null;
-									await loadSubmissions();
-								} else {
-									errorMessage = res?.error || 'Failed to delete submission';
-								}
-							} catch {
-								errorMessage = 'Server error deleting submission';
-							} finally {
-								isActionPending = false;
-							}
-						})}
-					>
-						<input type="hidden" name="id" value={deleteModalItem.id} />
-						<button
-							type="button"
-							class="modal-btn btn-cancel"
-							onclick={() => (deleteModalItem = null)}
-							disabled={isActionPending}
-						>
-							Cancel
-						</button>
-						<button type="submit" class="modal-btn btn-confirm-delete" disabled={isActionPending}>
-							{isActionPending ? 'Deleting...' : 'Yes, Delete Entry'}
-						</button>
-					</form>
-				</div>
-			</div>
-		{/if}
-
-		<!-- IMAGE ZOOM PREVIEW MODAL -->
-		{#if previewPhotoItem}
-			<div
-				class="modal-backdrop"
-				onclick={() => (previewPhotoItem = null)}
-				onkeydown={(e) => e.key === 'Escape' && (previewPhotoItem = null)}
-				role="dialog"
-				aria-modal="true"
-				tabindex="-1"
-			>
-				<div
-					class="photo-inspect-modal"
-					onclick={(e) => e.stopPropagation()}
-					onkeydown={(e) => e.stopPropagation()}
-					role="document"
-					tabindex="0"
-				>
-					<button class="modal-close-x" onclick={() => (previewPhotoItem = null)} aria-label="Close"
-						>&times;</button
-					>
-					<img src={previewPhotoItem.photo} alt="Photo zoom" class="inspect-img" />
-					<div class="inspect-info">
-						<h3>
-							{previewPhotoItem.user.name || 'Anonymous Miofa'} &bull; {previewPhotoItem.user
-								.country}
-						</h3>
-						<p>"{previewPhotoItem.message}"</p>
-						<span class="status-badge badge-{previewPhotoItem.status.toLowerCase()}"
-							>{previewPhotoItem.status}</span
-						>
-					</div>
-				</div>
-			</div>
-		{/if}
-	</div>
-{/if}
+    <!-- IMAGE ZOOM PREVIEW MODAL -->
+    {#if previewPhotoItem}
+        <div
+            class="modal-backdrop"
+            onclick={() => (previewPhotoItem = null)}
+            onkeydown={(e) => e.key === 'Escape' && (previewPhotoItem = null)}
+            role="dialog"
+            aria-modal="true"
+            tabindex="-1"
+        >
+            <div
+                class="photo-inspect-modal"
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
+                role="document"
+                tabindex="0"
+            >
+                <button class="modal-close-x" onclick={() => (previewPhotoItem = null)} aria-label="Close"
+                    >&times;</button
+                >
+                <img src={previewPhotoItem.photo} alt="Photo zoom" class="inspect-img" />
+                <div class="inspect-info">
+                    <h3>
+                        {previewPhotoItem.user.name || 'Anonymous Miofa'} &bull; {previewPhotoItem.user
+                            .country}
+                    </h3>
+                    <p>"{previewPhotoItem.message}"</p>
+                    <span class="status-badge badge-{previewPhotoItem.status.toLowerCase()}"
+                        >{previewPhotoItem.status}</span
+                    >
+                </div>
+            </div>
+        </div>
+    {/if}
+</div>
 
 <style>
 	/* AUTH GATE */
