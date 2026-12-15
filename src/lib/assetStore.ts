@@ -1,4 +1,4 @@
-import { PostgresAssetStore } from './postgres/assetStore';
+import { LocalAssetStore } from './localStorage/assetStore';
 
 /**
  * The shape of an image asset.
@@ -80,7 +80,7 @@ let store: AssetStore | null = null;
  * @returns The created instance
  */
 function createStore(): AssetStore {
-	return new PostgresAssetStore();
+	return new LocalAssetStore();
 }
 
 /**
