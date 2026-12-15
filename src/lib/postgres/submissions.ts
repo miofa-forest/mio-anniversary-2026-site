@@ -148,11 +148,18 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		}
 	}
 
-	async getSubmission(id: string): Promise<Submission | undefined> {
+	async getSubmission(id: string, token?: string): Promise<Submission | undefined> {
 		const [row] = await this.#db
 			.select(SUBMISSION_RECORD_COLUMNS)
 			.from(submissionsTable)
-			.where(eq(submissionsTable.id, id));
+			.where(
+                and(
+                    eq(submissionsTable.id, id),
+                    token !== undefined
+                        ? eq(submissionsTable.tokenHash, sql`crypt(${token}, ${submissionsTable.tokenHash})`)
+                        : undefined
+                )
+            );
 
 		if (!row) {
 			return undefined;

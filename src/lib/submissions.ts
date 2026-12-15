@@ -122,9 +122,10 @@ export interface SubmissionStore {
 	 * Retrieves a submission by its ID.
 	 *
 	 * @param id The submission ID
+     * @param token If provided, also ensure that the token matches
 	 * @return The submission data, if found
 	 */
-	getSubmission(id: string): Promise<Submission | undefined>;
+	getSubmission(id: string, token?: string): Promise<Submission | undefined>;
 
 	/**
 	 * Retrieves the existing submissions.
@@ -232,8 +233,15 @@ export class TestSubmissionStore implements SubmissionStore {
 		};
 	}
 
-	async getSubmission(id: string): Promise<Submission | undefined> {
-		return this.#submissions.find((s) => s.id == id);
+	async getSubmission(id: string, token?: string): Promise<Submission | undefined> {
+		const found = this.#submissions.find((s) => s.id == id);
+        if (!found) {
+            return undefined;
+        } else if (token === undefined) {
+            return found;
+        } else {
+            return found.token === token ? found : undefined;
+        }
 	}
 
 	async getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]> {
