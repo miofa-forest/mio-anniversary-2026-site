@@ -1,29 +1,9 @@
 import { sql } from 'drizzle-orm';
-import { check, customType, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-	dataType() {
-		return 'bytea';
-	}
-});
-
-export const submissionStatusEnum = pgEnum('submissionStatus', [
-	'PENDING',
-	'APPROVED',
-	'DENIED',
-	'WITHDRAWN'
-]);
+export const submissionStatusEnum = pgEnum('submissionStatus', ['PENDING', 'APPROVED', 'DENIED']);
 
 export const contactTypeEnum = pgEnum('contactType', ['TWITTER', 'DISCORD', 'EMAIL']);
-
-export const assetsTable = pgTable('assets', {
-	id: uuid()
-		.primaryKey()
-		.default(sql`uuidv7()`),
-	mimeType: text().notNull(),
-	data: bytea().notNull(),
-	createdAt: timestamp({ withTimezone: true }).notNull().defaultNow()
-});
 
 export const submissionsTable = pgTable(
 	'submissions',
@@ -38,12 +18,10 @@ export const submissionsTable = pgTable(
 		status: submissionStatusEnum().notNull().default('PENDING'),
 		// Submission data
 		message: text().notNull(),
-		photo: uuid()
-			.notNull()
-			.references(() => assetsTable.id, { onDelete: 'restrict' }), // UUID of asset
+		photo: uuid().notNull(), // UUID of asset
 		// User data
 		userName: text(),
-		userProfilePic: uuid().references(() => assetsTable.id, { onDelete: 'restrict' }), // UUID of asset
+		userProfilePic: uuid(), // UUID of asset
 		userCountry: text(),
 		userContactType: contactTypeEnum(),
 		userContactInfo: text()
@@ -52,3 +30,13 @@ export const submissionsTable = pgTable(
 		check('contact_completeness', sql`("userContactType" IS NULL) = ("userContactInfo" IS NULL)`)
 	]
 );
+
+export const auditLogTable = pgTable('auditLog', {
+	logId: uuid()
+		.primaryKey()
+		.default(sql`uuidv7()`),
+	timestamp: timestamp({ withTimezone: true }).notNull().defaultNow(),
+	actor: text().notNull(),
+	eventType: text().notNull(),
+	eventData: jsonb().notNull()
+});

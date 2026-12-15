@@ -1,38 +1,44 @@
 {
-  "id": "c0ebe57a-93f2-4043-beed-7042f5db10e0",
+  "id": "fc99cd87-01f8-4c88-b2c6-734375141ea6",
   "prevId": "631247f2-61f4-4094-bad3-4c94baecd624",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.assets": {
-      "name": "assets",
+    "public.auditLog": {
+      "name": "auditLog",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "logId": {
+          "name": "logId",
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
           "default": "uuidv7()"
         },
-        "mimeType": {
-          "name": "mimeType",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "createdAt": {
-          "name": "createdAt",
+        "timestamp": {
+          "name": "timestamp",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "actor": {
+          "name": "actor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "eventType": {
+          "name": "eventType",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "eventData": {
+          "name": "eventData",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},
@@ -127,34 +133,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "submissions_photo_assets_id_fk": {
-          "name": "submissions_photo_assets_id_fk",
-          "tableFrom": "submissions",
-          "tableTo": "assets",
-          "columnsFrom": [
-            "photo"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "submissions_userProfilePic_assets_id_fk": {
-          "name": "submissions_userProfilePic_assets_id_fk",
-          "tableFrom": "submissions",
-          "tableTo": "assets",
-          "columnsFrom": [
-            "userProfilePic"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -183,8 +162,7 @@
       "values": [
         "PENDING",
         "APPROVED",
-        "DENIED",
-        "WITHDRAWN"
+        "DENIED"
       ]
     }
   },
