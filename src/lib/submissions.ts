@@ -141,6 +141,15 @@ export interface SubmissionStore {
 	 * @return The submission data if deleted, undefined if not found
 	 */
 	deleteSubmission(id: string): Promise<Submission | undefined>;
+
+    /**
+	 * Sets a submission's status.
+	 *
+	 * @param id The submission ID
+	 * @param status The new status
+     * @throws {InvalidSubmissionId} If there is no submission with the given ID
+	 */
+	setStatus(id: string, status: SubmissionStatus): Promise<void>;
 }
 
 /**
@@ -243,6 +252,20 @@ export class TestSubmissionStore implements SubmissionStore {
 		const [submission] = this.#submissions.splice(idx, 1);
 		return submission;
 	}
+
+    async setStatus(id: string, status: SubmissionStatus): Promise<void> {
+        const idx = this.#submissions.findIndex((v) => v.id == id);
+		if (idx == -1) {
+			throw new InvalidSubmissionId();
+		}
+
+		const submission = this.#submissions[idx];
+
+		this.#submissions[idx] = {
+			...submission,
+			status: status
+		};
+    }
 }
 
 /** The active store */

@@ -246,4 +246,15 @@ export class PostgresSubmissionStore implements SubmissionStore {
 			}
 		};
 	}
+
+    async setStatus(id: string, status: SubmissionStatus): Promise<void> {
+        const result = await this.#db
+            .update(submissionsTable)
+            .set({ status: status })
+            .where(eq(submissionsTable.id, id));
+
+		if (result.count == 0) {
+			throw new InvalidSubmissionId();
+		}
+    }
 }
