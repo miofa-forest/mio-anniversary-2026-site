@@ -1,11 +1,7 @@
 import * as v from 'valibot';
 import { error } from '@sveltejs/kit';
 import { form, getRequestEvent, query } from '$app/server';
-import {
-	getStore,
-	InvalidSubmissionId,
-	SubmissionStatus
-} from '$lib/submissions';
+import { getStore, InvalidSubmissionId, SubmissionStatus } from '$lib/submissions';
 
 function requireModerator(): void {
 	// TODO

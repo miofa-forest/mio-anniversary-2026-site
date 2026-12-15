@@ -136,276 +136,274 @@
 				>
 			</div>
 
-            <div class="tab-content">
-                {#if !fanSubmission}
-                    <!-- FAN EDIT-TOKEN LOOKUP FORM -->
-                    <div class="login-intro">
-                        <p>
-                            Already submitted? Paste the <strong>Edit Token</strong> you received after submitting
-                            to check its status, edit your entry, or withdraw it.
-                        </p>
-                    </div>
+			<div class="tab-content">
+				{#if !fanSubmission}
+					<!-- FAN EDIT-TOKEN LOOKUP FORM -->
+					<div class="login-intro">
+						<p>
+							Already submitted? Paste the <strong>Edit Token</strong> you received after submitting to
+							check its status, edit your entry, or withdraw it.
+						</p>
+					</div>
 
-                    <form
-                        class="portal-form"
-                        {...lookupSubmission.enhance(async ({ submit }) => {
-                            fanLoading = true;
-                            fanError = '';
-                            fanFeedback = '';
-                            try {
-                                await submit();
-                                const res = lookupSubmission.result;
-                                if (res?.success && res.submission) {
-                                    fanSubmission = res.submission;
-                                    isEditing = false;
-                                } else {
-                                    fanError = res?.error || 'Invalid edit token.';
-                                }
-                            } catch {
-                                fanError = 'Connection failed. Please try again.';
-                            } finally {
-                                fanLoading = false;
-                            }
-                        })}
-                    >
-                        <div class="form-group">
-                            <label for="fan-token">Edit Token</label>
-                            <div class="input-with-eye">
-                                <input
-                                    type={fanShowToken ? 'text' : 'password'}
-                                    id="fan-token"
-                                    name="editToken"
-                                    placeholder="Paste your edit token"
-                                    bind:value={fanEditToken}
-                                    required
-                                />
-                                <button
-                                    type="button"
-                                    class="eye-btn"
-                                    onclick={() => (fanShowToken = !fanShowToken)}
-                                >
-                                    {fanShowToken ? 'Hide' : 'Show'}
-                                </button>
-                            </div>
-                        </div>
+					<form
+						class="portal-form"
+						{...lookupSubmission.enhance(async ({ submit }) => {
+							fanLoading = true;
+							fanError = '';
+							fanFeedback = '';
+							try {
+								await submit();
+								const res = lookupSubmission.result;
+								if (res?.success && res.submission) {
+									fanSubmission = res.submission;
+									isEditing = false;
+								} else {
+									fanError = res?.error || 'Invalid edit token.';
+								}
+							} catch {
+								fanError = 'Connection failed. Please try again.';
+							} finally {
+								fanLoading = false;
+							}
+						})}
+					>
+						<div class="form-group">
+							<label for="fan-token">Edit Token</label>
+							<div class="input-with-eye">
+								<input
+									type={fanShowToken ? 'text' : 'password'}
+									id="fan-token"
+									name="editToken"
+									placeholder="Paste your edit token"
+									bind:value={fanEditToken}
+									required
+								/>
+								<button
+									type="button"
+									class="eye-btn"
+									onclick={() => (fanShowToken = !fanShowToken)}
+								>
+									{fanShowToken ? 'Hide' : 'Show'}
+								</button>
+							</div>
+						</div>
 
-                        {#if fanError}
-                            <div class="error-box">{fanError}</div>
-                        {/if}
-                        {#if fanFeedback}
-                            <div class="success-box">{fanFeedback}</div>
-                        {/if}
+						{#if fanError}
+							<div class="error-box">{fanError}</div>
+						{/if}
+						{#if fanFeedback}
+							<div class="success-box">{fanFeedback}</div>
+						{/if}
 
-                        <button type="submit" class="portal-submit-btn" disabled={fanLoading}>
-                            {fanLoading ? 'Verifying Token...' : 'Access My Submission →'}
-                        </button>
+						<button type="submit" class="portal-submit-btn" disabled={fanLoading}>
+							{fanLoading ? 'Verifying Token...' : 'Access My Submission →'}
+						</button>
 
-                        <p class="tab-hint">
-                            Lost your token? Tokens are shown only once and cannot be recovered from the server.
-                            Haven't submitted yet?
-                            <a href={resolve('/submit')} onclick={() => (isOpen = false)}>Submit a photo here</a
-                            >
-                        </p>
-                    </form>
-                {:else}
-                    <!-- TOKEN-VERIFIED FAN DASHBOARD -->
-                    {#if isEditing}
-                        <!-- EDIT MODE -->
-                        <form
-                            class="portal-form edit-form"
-                            enctype="multipart/form-data"
-                            {...editSubmission.enhance(async ({ submit }) => {
-                                isSaving = true;
-                                fanError = '';
-                                fanFeedback = '';
-                                try {
-                                    await submit();
-                                    const res = editSubmission.result;
-                                    if (res?.success) {
-                                        fanSubmission = {
-                                            ...fanSubmission!,
-                                            status: 'PENDING',
-                                            displayName: editDisplayName.trim(),
-                                            country: editCountry.trim(),
-                                            contactType: editContactType,
-                                            contactInfo: editContactType ? editContactInfo.trim() : '',
-                                            message: editMessage.trim(),
-                                            photoUrl: editPhotoPreview ? undefined : fanSubmission!.photoUrl
-                                        };
-                                        isEditing = false;
-                                        fanFeedback = res.message || 'Submission updated and queued for review.';
-                                    } else {
-                                        fanError = res?.error || 'Failed to update submission.';
-                                    }
-                                } catch {
-                                    fanError = 'Connection failed while updating.';
-                                } finally {
-                                    isSaving = false;
-                                }
-                            })}
-                        >
-                            <input type="hidden" name="editToken" value={fanEditToken} />
+						<p class="tab-hint">
+							Lost your token? Tokens are shown only once and cannot be recovered from the server.
+							Haven't submitted yet?
+							<a href={resolve('/submit')} onclick={() => (isOpen = false)}>Submit a photo here</a>
+						</p>
+					</form>
+				{:else}
+					<!-- TOKEN-VERIFIED FAN DASHBOARD -->
+					{#if isEditing}
+						<!-- EDIT MODE -->
+						<form
+							class="portal-form edit-form"
+							enctype="multipart/form-data"
+							{...editSubmission.enhance(async ({ submit }) => {
+								isSaving = true;
+								fanError = '';
+								fanFeedback = '';
+								try {
+									await submit();
+									const res = editSubmission.result;
+									if (res?.success) {
+										fanSubmission = {
+											...fanSubmission!,
+											status: 'PENDING',
+											displayName: editDisplayName.trim(),
+											country: editCountry.trim(),
+											contactType: editContactType,
+											contactInfo: editContactType ? editContactInfo.trim() : '',
+											message: editMessage.trim(),
+											photoUrl: editPhotoPreview ? undefined : fanSubmission!.photoUrl
+										};
+										isEditing = false;
+										fanFeedback = res.message || 'Submission updated and queued for review.';
+									} else {
+										fanError = res?.error || 'Failed to update submission.';
+									}
+								} catch {
+									fanError = 'Connection failed while updating.';
+								} finally {
+									isSaving = false;
+								}
+							})}
+						>
+							<input type="hidden" name="editToken" value={fanEditToken} />
 
-                            <div class="edit-header">
-                                <h3>Edit Your Submission</h3>
-                                <p class="edit-sub">Any edit resets status to Pending for moderator re-review.</p>
-                            </div>
+							<div class="edit-header">
+								<h3>Edit Your Submission</h3>
+								<p class="edit-sub">Any edit resets status to Pending for moderator re-review.</p>
+							</div>
 
-                            <div class="form-group">
-                                <label for="edit-name">Display Name</label>
-                                <input
-                                    type="text"
-                                    id="edit-name"
-                                    name="displayName"
-                                    placeholder="e.g. Miofa1"
-                                    bind:value={editDisplayName}
-                                />
-                            </div>
+							<div class="form-group">
+								<label for="edit-name">Display Name</label>
+								<input
+									type="text"
+									id="edit-name"
+									name="displayName"
+									placeholder="e.g. Miofa1"
+									bind:value={editDisplayName}
+								/>
+							</div>
 
-                            <div class="form-group">
-                                <label for="edit-country">Country / Region</label>
-                                <input
-                                    type="text"
-                                    id="edit-country"
-                                    name="country"
-                                    placeholder="e.g. Japan"
-                                    bind:value={editCountry}
-                                />
-                            </div>
+							<div class="form-group">
+								<label for="edit-country">Country / Region</label>
+								<input
+									type="text"
+									id="edit-country"
+									name="country"
+									placeholder="e.g. Japan"
+									bind:value={editCountry}
+								/>
+							</div>
 
-                            <div class="form-group">
-                                <label for="edit-contact-type">Contact Platform (Optional)</label>
-                                <select id="edit-contact-type" name="contactType" bind:value={editContactType}>
-                                    <option value="">None</option>
-                                    <option value="TWITTER">Twitter / X</option>
-                                    <option value="DISCORD">Discord</option>
-                                    <option value="EMAIL">Email</option>
-                                </select>
-                            </div>
+							<div class="form-group">
+								<label for="edit-contact-type">Contact Platform (Optional)</label>
+								<select id="edit-contact-type" name="contactType" bind:value={editContactType}>
+									<option value="">None</option>
+									<option value="TWITTER">Twitter / X</option>
+									<option value="DISCORD">Discord</option>
+									<option value="EMAIL">Email</option>
+								</select>
+							</div>
 
-                            {#if editContactType}
-                                <div class="form-group">
-                                    <label for="edit-contact-info">Contact Handle / Address</label>
-                                    <input
-                                        type="text"
-                                        id="edit-contact-info"
-                                        name="contactInfo"
-                                        bind:value={editContactInfo}
-                                        required
-                                    />
-                                </div>
-                            {:else}
-                                <input type="hidden" name="contactInfo" value="" />
-                            {/if}
+							{#if editContactType}
+								<div class="form-group">
+									<label for="edit-contact-info">Contact Handle / Address</label>
+									<input
+										type="text"
+										id="edit-contact-info"
+										name="contactInfo"
+										bind:value={editContactInfo}
+										required
+									/>
+								</div>
+							{:else}
+								<input type="hidden" name="contactInfo" value="" />
+							{/if}
 
-                            <div class="form-group">
-                                <label for="edit-msg">Anniversary Message</label>
-                                <textarea
-                                    id="edit-msg"
-                                    name="message"
-                                    rows="3"
-                                    placeholder="Your message to Mio..."
-                                    bind:value={editMessage}
-                                    required></textarea>
-                            </div>
+							<div class="form-group">
+								<label for="edit-msg">Anniversary Message</label>
+								<textarea
+									id="edit-msg"
+									name="message"
+									rows="3"
+									placeholder="Your message to Mio..."
+									bind:value={editMessage}
+									required></textarea>
+							</div>
 
-                            <div class="form-group">
-                                <label for="edit-photo">
-                                    Replace Photo <span class="optional">(Optional, max 5 MB)</span>
-                                </label>
-                                <input
-                                    type="file"
-                                    id="edit-photo"
-                                    name="photo"
-                                    accept="image/jpeg,image/png,image/webp"
-                                    onchange={handleEditPhotoChange}
-                                />
-                                {#if editPhotoPreview}
-                                    <div class="edit-preview-box">
-                                        <img src={editPhotoPreview} alt="New photo preview" />
-                                        {#if editFileSizeText}
-                                            <span class="file-size-tag">{editFileSizeText}</span>
-                                        {/if}
-                                    </div>
-                                {/if}
-                            </div>
+							<div class="form-group">
+								<label for="edit-photo">
+									Replace Photo <span class="optional">(Optional, max 5 MB)</span>
+								</label>
+								<input
+									type="file"
+									id="edit-photo"
+									name="photo"
+									accept="image/jpeg,image/png,image/webp"
+									onchange={handleEditPhotoChange}
+								/>
+								{#if editPhotoPreview}
+									<div class="edit-preview-box">
+										<img src={editPhotoPreview} alt="New photo preview" />
+										{#if editFileSizeText}
+											<span class="file-size-tag">{editFileSizeText}</span>
+										{/if}
+									</div>
+								{/if}
+							</div>
 
-                            {#if fanError}
-                                <div class="error-box">{fanError}</div>
-                            {/if}
+							{#if fanError}
+								<div class="error-box">{fanError}</div>
+							{/if}
 
-                            <div class="edit-actions-row">
-                                <button
-                                    type="button"
-                                    class="btn-secondary"
-                                    onclick={() => (isEditing = false)}
-                                    disabled={isSaving}
-                                >
-                                    Cancel
-                                </button>
-                                <button type="submit" class="portal-submit-btn" disabled={isSaving}>
-                                    {isSaving ? 'Saving Updates...' : 'Save Changes'}
-                                </button>
-                            </div>
-                        </form>
-                    {:else}
-                        <!-- VIEW MODE -->
-                        <div class="submission-view">
-                            <div class="status-banner banner-{fanSubmission.status.toLowerCase()}">
-                                {#if fanSubmission.status === 'APPROVED'}
-                                    <strong>Approved:</strong> Featured in the 8th Anniversary book!
-                                {:else if fanSubmission.status === 'PENDING'}
-                                    <strong>Pending:</strong> Awaiting moderator verification.
-                                {:else}
-                                    <strong>Declined:</strong> Check message guidelines or edit entry.
-                                {/if}
-                            </div>
+							<div class="edit-actions-row">
+								<button
+									type="button"
+									class="btn-secondary"
+									onclick={() => (isEditing = false)}
+									disabled={isSaving}
+								>
+									Cancel
+								</button>
+								<button type="submit" class="portal-submit-btn" disabled={isSaving}>
+									{isSaving ? 'Saving Updates...' : 'Save Changes'}
+								</button>
+							</div>
+						</form>
+					{:else}
+						<!-- VIEW MODE -->
+						<div class="submission-view">
+							<div class="status-banner banner-{fanSubmission.status.toLowerCase()}">
+								{#if fanSubmission.status === 'APPROVED'}
+									<strong>Approved:</strong> Featured in the 8th Anniversary book!
+								{:else if fanSubmission.status === 'PENDING'}
+									<strong>Pending:</strong> Awaiting moderator verification.
+								{:else}
+									<strong>Declined:</strong> Check message guidelines or edit entry.
+								{/if}
+							</div>
 
-                            <div class="entry-preview-card">
-                                {#if fanSubmission.photoUrl}
-                                    <img
-                                        src={fanSubmission.photoUrl}
-                                        alt="Submitted photo"
-                                        class="entry-dish-thumb"
-                                    />
-                                {:else}
-                                    <div class="entry-dish-thumb entry-photo-hidden">
-                                        <span>Hidden until approved</span>
-                                    </div>
-                                {/if}
-                                <div class="entry-details">
-                                    <div class="entry-author-row">
-                                        <div>
-                                            <h4 class="entry-author-name">
-                                                {fanSubmission.displayName || 'Anonymous Miofa'}
-                                            </h4>
-                                            <span class="entry-country">{fanSubmission.country || 'Global'}</span>
-                                        </div>
-                                    </div>
-                                    <p class="entry-message">"{fanSubmission.message}"</p>
-                                </div>
-                            </div>
+							<div class="entry-preview-card">
+								{#if fanSubmission.photoUrl}
+									<img
+										src={fanSubmission.photoUrl}
+										alt="Submitted photo"
+										class="entry-dish-thumb"
+									/>
+								{:else}
+									<div class="entry-dish-thumb entry-photo-hidden">
+										<span>Hidden until approved</span>
+									</div>
+								{/if}
+								<div class="entry-details">
+									<div class="entry-author-row">
+										<div>
+											<h4 class="entry-author-name">
+												{fanSubmission.displayName || 'Anonymous Miofa'}
+											</h4>
+											<span class="entry-country">{fanSubmission.country || 'Global'}</span>
+										</div>
+									</div>
+									<p class="entry-message">"{fanSubmission.message}"</p>
+								</div>
+							</div>
 
-                            {#if fanError}
-                                <div class="error-box">{fanError}</div>
-                            {/if}
-                            {#if fanFeedback}
-                                <div class="success-box">{fanFeedback}</div>
-                            {/if}
+							{#if fanError}
+								<div class="error-box">{fanError}</div>
+							{/if}
+							{#if fanFeedback}
+								<div class="success-box">{fanFeedback}</div>
+							{/if}
 
-                            
-                            <div class="entry-actions-row">
-                                <button type="button" class="btn-edit" onclick={startEditing}>
-                                    Edit Details / Photo
-                                </button>
-                                <button type="button" class="btn-signout" onclick={clearFanTokenSession}>
-                                    Clear Token
-                                </button>
-                            </div>
-                        </div>
-                    {/if}
-                {/if}
-            </div>
+							<div class="entry-actions-row">
+								<button type="button" class="btn-edit" onclick={startEditing}>
+									Edit Details / Photo
+								</button>
+								<button type="button" class="btn-signout" onclick={clearFanTokenSession}>
+									Clear Token
+								</button>
+							</div>
+						</div>
+					{/if}
+				{/if}
+			</div>
 		</div>
 	</div>
 {/if}

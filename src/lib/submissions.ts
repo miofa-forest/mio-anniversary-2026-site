@@ -122,7 +122,7 @@ export interface SubmissionStore {
 	 * Retrieves a submission by its ID.
 	 *
 	 * @param id The submission ID
-     * @param token If provided, also ensure that the token matches
+	 * @param token If provided, also ensure that the token matches
 	 * @return The submission data, if found
 	 */
 	getSubmission(id: string, token?: string): Promise<Submission | undefined>;
@@ -143,12 +143,12 @@ export interface SubmissionStore {
 	 */
 	deleteSubmission(id: string): Promise<Submission | undefined>;
 
-    /**
+	/**
 	 * Sets a submission's status.
 	 *
 	 * @param id The submission ID
 	 * @param status The new status
-     * @throws {InvalidSubmissionId} If there is no submission with the given ID
+	 * @throws {InvalidSubmissionId} If there is no submission with the given ID
 	 */
 	setStatus(id: string, status: SubmissionStatus): Promise<void>;
 }
@@ -235,13 +235,13 @@ export class TestSubmissionStore implements SubmissionStore {
 
 	async getSubmission(id: string, token?: string): Promise<Submission | undefined> {
 		const found = this.#submissions.find((s) => s.id == id);
-        if (!found) {
-            return undefined;
-        } else if (token === undefined) {
-            return found;
-        } else {
-            return found.token === token ? found : undefined;
-        }
+		if (!found) {
+			return undefined;
+		} else if (token === undefined) {
+			return found;
+		} else {
+			return found.token === token ? found : undefined;
+		}
 	}
 
 	async getSubmissions(status?: SubmissionStatus): Promise<readonly Submission[]> {
@@ -261,8 +261,8 @@ export class TestSubmissionStore implements SubmissionStore {
 		return submission;
 	}
 
-    async setStatus(id: string, status: SubmissionStatus): Promise<void> {
-        const idx = this.#submissions.findIndex((v) => v.id == id);
+	async setStatus(id: string, status: SubmissionStatus): Promise<void> {
+		const idx = this.#submissions.findIndex((v) => v.id == id);
 		if (idx == -1) {
 			throw new InvalidSubmissionId();
 		}
@@ -273,7 +273,7 @@ export class TestSubmissionStore implements SubmissionStore {
 			...submission,
 			status: status
 		};
-    }
+	}
 }
 
 /** The active store */

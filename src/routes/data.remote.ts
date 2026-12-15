@@ -5,7 +5,7 @@ import {
 	getStore,
 	InvalidSubmissionId,
 	InvalidSubmissionToken,
-	SubmissionStatus,
+	SubmissionStatus
 } from '$lib/submissions';
 import {
 	checkTokenAttemptRateLimit,
@@ -67,9 +67,9 @@ const SubmissionFieldsSchema = v.pipe(
 );
 
 const SubmissionImageSchema = v.pipe(
-    v.file('Please select an image file.'),
-    v.mimeType(['image/jpeg', 'image/png'], 'Please select a JPEG or PNG file.'),
-    v.maxSize(1024 * 1024 * 10, 'Please select a file smaller than 10 MB.')
+	v.file('Please select an image file.'),
+	v.mimeType(['image/jpeg', 'image/png'], 'Please select a JPEG or PNG file.'),
+	v.maxSize(1024 * 1024 * 10, 'Please select a file smaller than 10 MB.')
 );
 
 /**
@@ -90,14 +90,14 @@ export const listApprovedSubmissions = query(async () => {
 });
 
 async function createAsset(file: File): Promise<string> {
-    return await getAssetStore().writeAsset({
-        metadata: {
-            mediaType: file.type,
-            size: file.size,
-            originalFilename: file.name
-        },
-        data: file
-    });
+	return await getAssetStore().writeAsset({
+		metadata: {
+			mediaType: file.type,
+			size: file.size,
+			originalFilename: file.name
+		},
+		data: file
+	});
 }
 
 /**
@@ -114,12 +114,12 @@ export const newSubmission = form(
 	async (input) => {
 		try {
 			const photoAsset = await createAsset(input.photo);
-            const profilePicAsset = input.profilePic ? await createAsset(input.profilePic) : undefined;
+			const profilePicAsset = input.profilePic ? await createAsset(input.profilePic) : undefined;
 
 			const [id, token] = await getStore().addSubmission({
 				user: {
 					name: input.displayName,
-                    profilePic: profilePicAsset,
+					profilePic: profilePicAsset,
 					country: input.country,
 					contact:
 						input.contactType && input.contactInfo
@@ -155,7 +155,7 @@ export const lookupSubmission = form(
 			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
 		}
 		try {
-			const [ id, token ] = decodeEditToken(editToken);
+			const [id, token] = decodeEditToken(editToken);
 			const sub = await getStore().getSubmission(id, token);
 			if (!sub) {
 				return { success: false as const, error: 'Invalid edit token.' };
@@ -201,18 +201,20 @@ export const editSubmission = form(
 		try {
 			const [id, token] = decodeEditToken(input.editToken);
 
-            const submission = await getStore().getSubmission(id, token);
+			const submission = await getStore().getSubmission(id, token);
 			if (!submission) {
 				return { success: false as const, error: 'Invalid edit token.' };
 			}
 
 			const photoAsset = input.photo ? await createAsset(input.photo) : submission.data.photo;
-			const profilePicAsset = input.profilePic ? await createAsset(input.profilePic) : submission.data.user.profilePic;
+			const profilePicAsset = input.profilePic
+				? await createAsset(input.profilePic)
+				: submission.data.user.profilePic;
 
 			await getStore().editSubmission(id, token, {
 				user: {
 					name: input.displayName,
-                    profilePic: profilePicAsset,
+					profilePic: profilePicAsset,
 					country: input.country,
 					contact:
 						input.contactType && input.contactInfo

@@ -153,13 +153,13 @@ export class PostgresSubmissionStore implements SubmissionStore {
 			.select(SUBMISSION_RECORD_COLUMNS)
 			.from(submissionsTable)
 			.where(
-                and(
-                    eq(submissionsTable.id, id),
-                    token !== undefined
-                        ? eq(submissionsTable.tokenHash, sql`crypt(${token}, ${submissionsTable.tokenHash})`)
-                        : undefined
-                )
-            );
+				and(
+					eq(submissionsTable.id, id),
+					token !== undefined
+						? eq(submissionsTable.tokenHash, sql`crypt(${token}, ${submissionsTable.tokenHash})`)
+						: undefined
+				)
+			);
 
 		if (!row) {
 			return undefined;
@@ -254,14 +254,14 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		};
 	}
 
-    async setStatus(id: string, status: SubmissionStatus): Promise<void> {
-        const result = await this.#db
-            .update(submissionsTable)
-            .set({ status: status })
-            .where(eq(submissionsTable.id, id));
+	async setStatus(id: string, status: SubmissionStatus): Promise<void> {
+		const result = await this.#db
+			.update(submissionsTable)
+			.set({ status: status })
+			.where(eq(submissionsTable.id, id));
 
 		if (result.count == 0) {
 			throw new InvalidSubmissionId();
 		}
-    }
+	}
 }
