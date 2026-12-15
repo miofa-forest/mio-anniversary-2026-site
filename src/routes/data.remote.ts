@@ -24,8 +24,6 @@ function getRateLimitKey(scope: string): string {
 	}
 }
 
-const AVATAR_MAX_DIMENSION = 400;
-
 const OptionalTrimmedString = (max: number) =>
 	v.optional(
 		v.pipe(
