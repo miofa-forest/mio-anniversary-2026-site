@@ -3,7 +3,6 @@ import { error } from '@sveltejs/kit';
 import { form, getRequestEvent, query } from '$app/server';
 import {
 	getStore,
-	InvalidStatusTransition,
 	InvalidSubmissionId,
 	SubmissionStatus
 } from '$lib/submissions';
@@ -29,21 +28,17 @@ export const setSubmissionStatus = form(
 		status: v.picklist([
 			SubmissionStatus.PENDING,
 			SubmissionStatus.APPROVED,
-			SubmissionStatus.DENIED,
-			SubmissionStatus.WITHDRAWN
+			SubmissionStatus.DENIED
 		])
 	}),
 	async ({ id, status }) => {
 		requireModerator();
 		try {
-			await getStore().updateStatus(id, status);
+			await getStore().setStatus(id, status);
 			return { success: true as const };
 		} catch (err) {
 			if (err instanceof InvalidSubmissionId) {
 				return { success: false as const, error: 'Submission not found.' };
-			}
-			if (err instanceof InvalidStatusTransition) {
-				return { success: false as const, error: err.message };
 			}
 			throw err;
 		}

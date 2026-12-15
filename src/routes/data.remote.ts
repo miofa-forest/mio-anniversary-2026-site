@@ -3,23 +3,17 @@ import { form, getRequestEvent, query } from '$app/server';
 import {
 	ContactType,
 	getStore,
-	InvalidStatusTransition,
 	InvalidSubmissionId,
 	InvalidSubmissionToken,
 	SubmissionStatus,
-	type AssetUploadInput
 } from '$lib/submissions';
-import {
-	ImageValidationError,
-	NORMALIZED_MAX_DIMENSION,
-	validateAndNormalizeImage
-} from '$lib/server/imageUpload';
 import {
 	checkTokenAttemptRateLimit,
 	decodeEditToken,
 	encodeEditToken,
 	InvalidEncodedToken
 } from '$lib/server/tokens';
+import { getStore as getAssetStore } from '$lib/assetStore';
 
 function getRateLimitKey(scope: string): string {
 	try {
@@ -72,6 +66,12 @@ const SubmissionFieldsSchema = v.pipe(
 	)
 );
 
+const SubmissionImageSchema = v.pipe(
+    v.file('Please select an image file.'),
+    v.mimeType(['image/jpeg', 'image/png'], 'Please select a JPEG or PNG file.'),
+    v.maxSize(1024 * 1024 * 10, 'Please select a file smaller than 10 MB.')
+);
+
 /**
  * Public query: retrieves ONLY APPROVED submissions for the travel album.
  * Never returns pending, rejected, withdrawn entries, contact info, or edit tokens.
@@ -89,6 +89,17 @@ export const listApprovedSubmissions = query(async () => {
 	}));
 });
 
+async function createAsset(file: File): Promise<string> {
+    return await getAssetStore().writeAsset({
+        metadata: {
+            mediaType: file.type,
+            size: file.size,
+            originalFilename: file.name
+        },
+        data: file
+    });
+}
+
 /**
  * Public form: creates a new submission with validated image assets in an atomic transaction.
  */
@@ -96,26 +107,19 @@ export const newSubmission = form(
 	v.intersect([
 		SubmissionFieldsSchema,
 		v.object({
-			photo: v.file('Photo is required'),
-			profilePic: v.optional(v.file())
+			photo: SubmissionImageSchema,
+			profilePic: v.optional(SubmissionImageSchema)
 		})
 	]),
 	async (input) => {
 		try {
-			const photoAsset = await validateAndNormalizeImage(input.photo, {
-				maxOutputDimension: NORMALIZED_MAX_DIMENSION
-			});
+			const photoAsset = await createAsset(input.photo);
+            const profilePicAsset = input.profilePic ? await createAsset(input.profilePic) : undefined;
 
-			let profilePicAsset: AssetUploadInput | undefined;
-			if (input.profilePic && input.profilePic.size > 0) {
-				profilePicAsset = await validateAndNormalizeImage(input.profilePic, {
-					maxOutputDimension: AVATAR_MAX_DIMENSION
-				});
-			}
-
-			const [id, token] = await getStore().addSubmissionWithAssets({
+			const [id, token] = await getStore().addSubmission({
 				user: {
 					name: input.displayName,
+                    profilePic: profilePicAsset,
 					country: input.country,
 					contact:
 						input.contactType && input.contactInfo
@@ -123,8 +127,7 @@ export const newSubmission = form(
 							: undefined
 				},
 				message: input.message,
-				photoAsset,
-				profilePicAsset
+				photo: photoAsset
 			});
 
 			return {
@@ -133,9 +136,6 @@ export const newSubmission = form(
 				editToken: encodeEditToken(id, token)
 			};
 		} catch (err) {
-			if (err instanceof ImageValidationError) {
-				return { success: false as const, error: err.message };
-			}
 			console.error('Submission creation failed:', err);
 			return { success: false as const, error: 'Failed to save submission.' };
 		}
@@ -155,8 +155,8 @@ export const lookupSubmission = form(
 			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
 		}
 		try {
-			const [id, token] = decodeEditToken(editToken);
-			const sub = await getStore().getSubmissionByToken(id, token);
+			const [ id, token ] = decodeEditToken(editToken);
+			const sub = await getStore().getSubmission(id, token);
 			if (!sub) {
 				return { success: false as const, error: 'Invalid edit token.' };
 			}
@@ -190,8 +190,8 @@ export const editSubmission = form(
 		SubmissionFieldsSchema,
 		v.object({
 			editToken: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200)),
-			photo: v.optional(v.file()),
-			profilePic: v.optional(v.file())
+			photo: v.optional(SubmissionImageSchema),
+			profilePic: v.optional(SubmissionImageSchema)
 		})
 	]),
 	async (input) => {
@@ -201,23 +201,18 @@ export const editSubmission = form(
 		try {
 			const [id, token] = decodeEditToken(input.editToken);
 
-			const photoAsset =
-				input.photo && input.photo.size > 0
-					? await validateAndNormalizeImage(input.photo, {
-							maxOutputDimension: NORMALIZED_MAX_DIMENSION
-						})
-					: undefined;
+            const submission = await getStore().getSubmission(id, token);
+			if (!submission) {
+				return { success: false as const, error: 'Invalid edit token.' };
+			}
 
-			const profilePicAsset =
-				input.profilePic && input.profilePic.size > 0
-					? await validateAndNormalizeImage(input.profilePic, {
-							maxOutputDimension: AVATAR_MAX_DIMENSION
-						})
-					: undefined;
+			const photoAsset = input.photo ? await createAsset(input.photo) : submission.data.photo;
+			const profilePicAsset = input.profilePic ? await createAsset(input.profilePic) : submission.data.user.profilePic;
 
-			await getStore().editSubmissionWithAssets(id, token, {
+			await getStore().editSubmission(id, token, {
 				user: {
 					name: input.displayName,
+                    profilePic: profilePicAsset,
 					country: input.country,
 					contact:
 						input.contactType && input.contactInfo
@@ -225,8 +220,7 @@ export const editSubmission = form(
 							: undefined
 				},
 				message: input.message,
-				photoAsset,
-				profilePicAsset
+				photo: photoAsset
 			});
 
 			return { success: true as const, message: 'Submission updated and queued for review.' };
@@ -238,43 +232,8 @@ export const editSubmission = form(
 			) {
 				return { success: false as const, error: 'Invalid edit token.' };
 			}
-			if (err instanceof InvalidStatusTransition || err instanceof ImageValidationError) {
-				return { success: false as const, error: err.message };
-			}
 			console.error('Submission edit failed:', err);
 			return { success: false as const, error: 'Failed to update submission.' };
-		}
-	}
-);
-
-/**
- * Public form: withdraws a submission from public display while retaining the moderation record.
- */
-export const withdrawSubmission = form(
-	v.object({
-		editToken: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200))
-	}),
-	async ({ editToken }) => {
-		if (!checkTokenAttemptRateLimit(getRateLimitKey('withdraw'))) {
-			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
-		}
-		try {
-			const [id, token] = decodeEditToken(editToken);
-			await getStore().withdrawSubmission(id, token);
-			return { success: true as const, message: 'Submission withdrawn from publication.' };
-		} catch (err) {
-			if (
-				err instanceof InvalidEncodedToken ||
-				err instanceof InvalidSubmissionId ||
-				err instanceof InvalidSubmissionToken
-			) {
-				return { success: false as const, error: 'Invalid edit token.' };
-			}
-			if (err instanceof InvalidStatusTransition) {
-				return { success: false as const, error: err.message };
-			}
-			console.error('Submission withdrawal failed:', err);
-			return { success: false as const, error: 'Failed to withdraw submission.' };
 		}
 	}
 );

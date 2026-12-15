@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { editSubmission, lookupSubmission, withdrawSubmission } from '../../routes/data.remote';
+	import { editSubmission, lookupSubmission } from '../../routes/data.remote';
 
 	interface FanSubmission {
 		id: string;
-		status: 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN';
+		status: 'PENDING' | 'APPROVED' | 'DENIED';
 		displayName: string;
 		country: string;
 		contactType: string;
@@ -36,15 +36,10 @@
 	let editFileSizeText = $state('');
 	let isSaving = $state(false);
 
-	// Fan withdraw confirmation
-	let showWithdrawConfirm = $state(false);
-	let isWithdrawing = $state(false);
-
 	function clearFanTokenSession() {
 		fanSubmission = null;
 		fanEditToken = '';
 		isEditing = false;
-		showWithdrawConfirm = false;
 		fanError = '';
 	}
 
@@ -361,8 +356,6 @@
                                     <strong>Approved:</strong> Featured in the 8th Anniversary book!
                                 {:else if fanSubmission.status === 'PENDING'}
                                     <strong>Pending:</strong> Awaiting moderator verification.
-                                {:else if fanSubmission.status === 'WITHDRAWN'}
-                                    <strong>Withdrawn:</strong> Removed from public display.
                                 {:else}
                                     <strong>Declined:</strong> Check message guidelines or edit entry.
                                 {/if}
@@ -400,73 +393,15 @@
                                 <div class="success-box">{fanFeedback}</div>
                             {/if}
 
-                            {#if showWithdrawConfirm}
-                                <form
-                                    class="withdraw-confirm-box"
-                                    {...withdrawSubmission.enhance(async ({ submit }) => {
-                                        isWithdrawing = true;
-                                        fanError = '';
-                                        try {
-                                            await submit();
-                                            const res = withdrawSubmission.result;
-                                            if (res?.success) {
-                                                fanSubmission = {
-                                                    ...fanSubmission!,
-                                                    status: 'WITHDRAWN',
-                                                    photoUrl: undefined
-                                                };
-                                                showWithdrawConfirm = false;
-                                                fanFeedback = res.message || 'Entry withdrawn from publication.';
-                                            } else {
-                                                fanError = res?.error || 'Failed to withdraw entry.';
-                                            }
-                                        } catch {
-                                            fanError = 'Error withdrawing entry.';
-                                        } finally {
-                                            isWithdrawing = false;
-                                        }
-                                    })}
-                                >
-                                    <input type="hidden" name="editToken" value={fanEditToken} />
-                                    <p>
-                                        <strong>Are you sure you want to withdraw this entry?</strong>
-                                        This will remove it from public display.
-                                    </p>
-                                    <div class="withdraw-actions">
-                                        <button
-                                            type="button"
-                                            class="btn-secondary"
-                                            onclick={() => (showWithdrawConfirm = false)}
-                                            disabled={isWithdrawing}
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button type="submit" class="btn-danger-confirm" disabled={isWithdrawing}>
-                                            {isWithdrawing ? 'Withdrawing...' : 'Yes, Withdraw Entry'}
-                                        </button>
-                                    </div>
-                                </form>
-                            {:else}
-                                <div class="entry-actions-row">
-                                    {#if fanSubmission.status !== 'WITHDRAWN'}
-                                        <button type="button" class="btn-edit" onclick={startEditing}>
-                                            Edit Details / Photo
-                                        </button>
-                                    {/if}
-                                    {#if fanSubmission.status === 'PENDING' || fanSubmission.status === 'APPROVED'}
-                                        <button
-                                            type="button"
-                                            class="btn-withdraw"
-                                            onclick={() => (showWithdrawConfirm = true)}
-                                        >
-                                            Withdraw Entry
-                                        </button>
-                                    {/if}
-                                    <button type="button" class="btn-signout" onclick={clearFanTokenSession}>
-                                        Clear Token
-                                    </button>
-                                </div>
-                            {/if}
+                            
+                            <div class="entry-actions-row">
+                                <button type="button" class="btn-edit" onclick={startEditing}>
+                                    Edit Details / Photo
+                                </button>
+                                <button type="button" class="btn-signout" onclick={clearFanTokenSession}>
+                                    Clear Token
+                                </button>
+                            </div>
                         </div>
                     {/if}
                 {/if}
