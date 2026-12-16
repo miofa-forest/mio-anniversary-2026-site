@@ -1,3 +1,28 @@
+import { isPowerOfTwo } from '$lib/utils';
+
+const TOKEN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+if (!isPowerOfTwo(TOKEN_CHARSET.length)) {
+	// The charset length must be a power of 2 to avoid bias from the modulo
+	// i.e. every possible character must map to an equal amount of possible generated
+	// numbers to keep the probability distribution even
+	throw Error('Token charset length is not a power of 2');
+}
+
+/**
+ * Securely generates a new token.
+ *
+ * @returns The generated token
+ */
+export function generateToken(): string {
+	const randomValues = new Uint8Array(20);
+	// Generate random values
+	crypto.getRandomValues(randomValues);
+	// Map each value to a character
+	const characters = randomValues.map((v) => TOKEN_CHARSET.charCodeAt(v % TOKEN_CHARSET.length));
+	// Merge into a string
+	return String.fromCharCode(...characters);
+}
+
 /**
  * Encodes the edit token to give to the user.
  */

@@ -11,30 +11,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { submissionsTable } from './schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDatabase } from './postgres';
-import { isPowerOfTwo } from '$lib/utils';
-
-const TOKEN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-if (!isPowerOfTwo(TOKEN_CHARSET.length)) {
-	// The charset length must be a power of 2 to avoid bias from the modulo
-	// i.e. every possible character must map to an equal amount of possible generated
-	// numbers to keep the probability distribution even
-	throw Error('Token charset length is not a power of 2');
-}
-
-/**
- * Securely generates a new token.
- *
- * @returns The generated token
- */
-function generateToken(): string {
-	const randomValues = new Uint8Array(20);
-	// Generate random values
-	crypto.getRandomValues(randomValues);
-	// Map each value to a character
-	const characters = randomValues.map((v) => TOKEN_CHARSET.charCodeAt(v % TOKEN_CHARSET.length));
-	// Merge into a string
-	return String.fromCharCode(...characters);
-}
+import { generateToken } from '$lib/server/tokens';
 
 /** Possible results of an update operation. */
 type UpdateStatus = 'UPDATED' | 'MISMATCH' | 'NOT_FOUND';
