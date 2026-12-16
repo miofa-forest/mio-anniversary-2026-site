@@ -1,7 +1,10 @@
 import * as v from 'valibot';
 import { SvelteKitAuth, type DefaultSession, type SvelteKitAuthConfig } from '@auth/sveltekit';
 import Discord, { type DiscordProfile } from '@auth/core/providers/discord';
-import Credentials from '@auth/core/providers/credentials';
+import Credentials, {
+	type CredentialInput,
+	type CredentialsConfig
+} from '@auth/core/providers/credentials';
 import { dev } from '$app/env';
 import { DiscordAPIError, REST } from '@discordjs/rest';
 import {
@@ -59,45 +62,86 @@ const ProductionEnvSchema = v.object({
 });
 
 /**
+ * Builds an auth config using the Credentials provider.
+ *
+ * @param config The provider config
+ * @param isModerator Whether the
+ * @returns
+ */
+function useCredentials<
+	CredentialsInputs extends Record<string, CredentialInput> = Record<string, CredentialInput>
+>(
+	config: Partial<CredentialsConfig<CredentialsInputs>>,
+	isModerator: (username: string) => boolean
+): SvelteKitAuthConfig {
+	return {
+		trustHost: true,
+		providers: [Credentials(config)],
+		callbacks: {
+			jwt({ token, account, user }) {
+				if (account?.provider === config.id) {
+					token.username = user.id;
+				}
+				return token;
+			},
+			async session({ session, token }) {
+				if (token.username) {
+					session.user.username = token.username;
+					session.user.isModerator = isModerator(token.username);
+				}
+				return session;
+			}
+		}
+	};
+}
+
+/**
+ * Generates the auth config to use in automated testing.
+ *
+ * @returns The config
+ */
+function testConfig(): SvelteKitAuthConfig {
+	return useCredentials(
+		{
+			id: 'mock',
+			name: 'Test auto-login',
+			credentials: {
+				password: {}
+			},
+			authorize: () => ({
+				id: 'test-user'
+			})
+		},
+		() => true
+	);
+}
+
+/**
  * Generates the auth config to use in development.
  *
  * @returns The config
  */
 function developmentConfig(): SvelteKitAuthConfig {
 	const config = v.parse(DevelopmentEnvSchema, process.env);
-	return {
-		providers: [
-			Credentials({
-				id: PROVIDER_LOCAL,
-				name: 'Password',
-				credentials: {
-					password: { label: 'Password', type: 'password' }
-				},
-				authorize: (credentials) => {
-					if (credentials.password === config.AUTH_PASSWORD) {
-						return {
-							id: config.AUTH_USER_ID
-						};
-					} else {
-						return null;
-					}
-				}
-			})
-		],
-		callbacks: {
-			jwt({ token, account, user }) {
-				if (account?.provider === PROVIDER_LOCAL) {
-					token.username = user.id;
-				}
-				return token;
+	return useCredentials(
+		{
+			id: PROVIDER_LOCAL,
+			name: 'Password',
+			credentials: {
+				password: { label: 'Password', type: 'password' }
 			},
-			async session({ session, token }) {
-				session.user.username = token.username;
-				session.user.isModerator = config.AUTH_IS_MODERATOR;
-				return session;
+			authorize: (credentials) => {
+				if (credentials.password === config.AUTH_PASSWORD) {
+					return {
+						id: config.AUTH_USER_ID
+					};
+				} else {
+					return null;
+				}
 			}
-		}
-	};
+		},
+		() => config.AUTH_IS_MODERATOR
+	);
 }
 
 /**
@@ -175,6 +219,12 @@ function productionConfig(): SvelteKitAuthConfig {
 	};
 }
 
-export const { handle, signIn, signOut } = SvelteKitAuth(async () =>
-	dev ? developmentConfig() : productionConfig()
-);
+export const { handle, signIn, signOut } = SvelteKitAuth(async () => {
+	if (process.env.TEST_TYPE) {
+		return testConfig();
+	} else if (dev) {
+		return developmentConfig();
+	} else {
+		return productionConfig();
+	}
+});
