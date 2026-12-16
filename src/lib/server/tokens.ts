@@ -11,10 +11,11 @@ if (!isPowerOfTwo(TOKEN_CHARSET.length)) {
 /**
  * Securely generates a new token.
  *
+ * @param length The length of the token
  * @returns The generated token
  */
-export function generateToken(): string {
-	const randomValues = new Uint8Array(20);
+export function generateToken(length: number): string {
+	const randomValues = new Uint8Array(length);
 	// Generate random values
 	crypto.getRandomValues(randomValues);
 	// Map each value to a character

@@ -48,7 +48,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	}
 
 	async addSubmission(data: SubmissionData): Promise<readonly [id: string, token: string]> {
-		const token = generateToken();
+		const token = generateToken(20);
 
 		const [result] = await this.#db
 			.insert(submissionsTable)
