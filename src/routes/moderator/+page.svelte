@@ -125,7 +125,7 @@
 			<span class="staff-badge">
 				@{data.session?.user.username ?? 'Anonymous'}
 			</span>
-			<SignOut>
+			<SignOut options={{ redirectTo: '/' }}>
 				<div slot="submitButton" class="view-site-btn">Sign out</div>
 			</SignOut>
 
