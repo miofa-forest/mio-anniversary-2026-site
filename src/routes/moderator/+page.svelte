@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SignOut } from '@auth/sveltekit/components';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import AuditLog from './AuditLog.svelte';
@@ -124,6 +125,10 @@
 			<span class="staff-badge">
 				@{data.session?.user.username ?? 'Anonymous'}
 			</span>
+			<SignOut>
+				<div slot="submitButton" class="view-site-btn">Sign out</div>
+			</SignOut>
+
 			<a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
 			<a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
 			<button class="refresh-btn" onclick={loadSubmissions} disabled={isLoading}>
