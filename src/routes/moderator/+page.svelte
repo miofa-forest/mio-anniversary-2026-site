@@ -4,7 +4,7 @@
 	import AuditLog from './AuditLog.svelte';
 	import { deleteSubmission, listSubmissions, setSubmissionStatus } from './data.remote';
 
-    const { data }: PageProps = $props();
+	const { data }: PageProps = $props();
 
 	interface SubmissionItem {
 		id: string;
@@ -30,7 +30,7 @@
 		total: submissions.length,
 		pending: submissions.filter((s) => s.status === 'PENDING').length,
 		approved: submissions.filter((s) => s.status === 'APPROVED').length,
-		denied: submissions.filter((s) => s.status === 'DENIED').length,
+		denied: submissions.filter((s) => s.status === 'DENIED').length
 	});
 	let currentFilter = $state<'ALL' | 'PENDING' | 'APPROVED' | 'DENIED'>('ALL');
 	let searchQuery = $state('');
@@ -122,7 +122,7 @@
 		</div>
 		<div class="header-actions">
 			<span class="staff-badge">
-				@{data.session?.user.username ?? "Anonymous"}
+				@{data.session?.user.username ?? 'Anonymous'}
 			</span>
 			<a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
 			<a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
@@ -517,9 +517,9 @@
 		</div>
 	{/if}
 
-    <hr />
+	<hr />
 
-    <AuditLog/>
+	<AuditLog />
 </div>
 
 <style>

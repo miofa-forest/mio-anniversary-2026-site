@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getAuditLogPage } from './data.remote';
+	import { getAuditLogPage } from './data.remote';
 
 	let auditLogCurPage = $state(0);
 	let auditLogPageSize = $state(20);

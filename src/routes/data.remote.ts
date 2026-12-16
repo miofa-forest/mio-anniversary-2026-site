@@ -8,11 +8,7 @@ import {
 	SubmissionStatus,
 	type SubmissionData
 } from '$lib/submissions';
-import {
-	decodeEditToken,
-	encodeEditToken,
-	InvalidEncodedToken
-} from '$lib/server/tokens';
+import { decodeEditToken, encodeEditToken, InvalidEncodedToken } from '$lib/server/tokens';
 import { getStore as getAssetStore } from '$lib/assetStore';
 import { getLog } from '$lib/auditLog';
 
@@ -197,7 +193,7 @@ export const editSubmission = form(
 				? await createAsset(input.profilePic)
 				: submission.data.user.profilePic;
 
-            const editedSubmissionData: SubmissionData = {
+			const editedSubmissionData: SubmissionData = {
 				user: {
 					name: input.displayName,
 					profilePic: profilePicAsset,
@@ -211,7 +207,7 @@ export const editSubmission = form(
 				photo: photoAsset
 			};
 
-            getLog().addEntry({
+			getLog().addEntry({
 				actor: LOG_ACTOR,
 				eventType: 'SUBMISSION_EDITED',
 				eventData: {
