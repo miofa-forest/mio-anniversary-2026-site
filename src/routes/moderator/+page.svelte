@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import type { PageProps } from './$types';
 	import AuditLog from './AuditLog.svelte';
 	import { deleteSubmission, listSubmissions, setSubmissionStatus } from './data.remote';
+
+    const { data }: PageProps = $props();
 
 	interface SubmissionItem {
 		id: string;
@@ -119,7 +122,7 @@
 		</div>
 		<div class="header-actions">
 			<span class="staff-badge">
-				@{'TODO'}
+				@{data.session?.user.username ?? "Anonymous"}
 			</span>
 			<a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
 			<a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
