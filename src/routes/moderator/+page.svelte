@@ -7,7 +7,7 @@
 		id: string;
 		submittedAt: string;
 		updatedAt: string;
-		status: 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN';
+		status: 'PENDING' | 'APPROVED' | 'DENIED';
 		user: {
 			name?: string;
 			profilePic?: string;
@@ -28,9 +28,8 @@
 		pending: submissions.filter((s) => s.status === 'PENDING').length,
 		approved: submissions.filter((s) => s.status === 'APPROVED').length,
 		denied: submissions.filter((s) => s.status === 'DENIED').length,
-		withdrawn: submissions.filter((s) => s.status === 'WITHDRAWN').length
 	});
-	let currentFilter = $state<'ALL' | 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN'>('ALL');
+	let currentFilter = $state<'ALL' | 'PENDING' | 'APPROVED' | 'DENIED'>('ALL');
 	let searchQuery = $state('');
 	let filteredSubmissions = $derived.by(() => {
 		const q = searchQuery.toLowerCase().trim();
@@ -84,7 +83,7 @@
 		}
 	}
 
-	function setFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'DENIED' | 'WITHDRAWN') {
+	function setFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'DENIED') {
 		currentFilter = filter;
 	}
 
@@ -222,14 +221,6 @@
 			>
 				Denied ({counts.denied})
 			</button>
-			<button
-				type="button"
-				class="tab-btn"
-				class:active={currentFilter === 'WITHDRAWN'}
-				onclick={() => setFilter('WITHDRAWN')}
-			>
-				Withdrawn ({counts.withdrawn})
-			</button>
 		</div>
 
 		<!-- SEARCH INPUT -->
@@ -339,7 +330,7 @@
 							<!-- 7. ACTIONS -->
 							<td class="actions-cell">
 								<div class="action-buttons">
-									{#if sub.status !== 'APPROVED' && sub.status !== 'WITHDRAWN'}
+									{#if sub.status !== 'APPROVED'}
 										<form
 											{...setSubmissionStatus
 												.for(`approve-${sub.id}`)
@@ -375,7 +366,7 @@
 										</form>
 									{/if}
 
-									{#if sub.status !== 'DENIED' && sub.status !== 'WITHDRAWN'}
+									{#if sub.status !== 'DENIED'}
 										<form
 											{...setSubmissionStatus.for(`deny-${sub.id}`).enhance(async ({ submit }) => {
 												isActionPending = true;
