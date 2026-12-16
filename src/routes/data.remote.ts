@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { form, getRequestEvent, query } from '$app/server';
+import { form, query } from '$app/server';
 import {
 	ContactType,
 	getStore,
@@ -8,21 +8,11 @@ import {
 	SubmissionStatus
 } from '$lib/submissions';
 import {
-	checkTokenAttemptRateLimit,
 	decodeEditToken,
 	encodeEditToken,
 	InvalidEncodedToken
 } from '$lib/server/tokens';
 import { getStore as getAssetStore } from '$lib/assetStore';
-
-function getRateLimitKey(scope: string): string {
-	try {
-		const event = getRequestEvent();
-		return `${scope}:${event.getClientAddress()}`;
-	} catch {
-		return `${scope}:unknown`;
-	}
-}
 
 const OptionalTrimmedString = (max: number) =>
 	v.optional(
@@ -149,9 +139,6 @@ export const lookupSubmission = form(
 		editToken: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(200))
 	}),
 	async ({ editToken }) => {
-		if (!checkTokenAttemptRateLimit(getRateLimitKey('lookup'))) {
-			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
-		}
 		try {
 			const [id, token] = decodeEditToken(editToken);
 			const sub = await getStore().getSubmission(id, token);
@@ -193,9 +180,6 @@ export const editSubmission = form(
 		})
 	]),
 	async (input) => {
-		if (!checkTokenAttemptRateLimit(getRateLimitKey('edit'))) {
-			return { success: false as const, error: 'Too many attempts. Please wait a minute.' };
-		}
 		try {
 			const [id, token] = decodeEditToken(input.editToken);
 
