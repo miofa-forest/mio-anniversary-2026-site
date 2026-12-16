@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import AuditLog from './AuditLog.svelte';
 	import { deleteSubmission, listSubmissions, setSubmissionStatus } from './data.remote';
 
 	interface SubmissionItem {
@@ -521,6 +522,10 @@
 			</div>
 		</div>
 	{/if}
+
+    <hr />
+
+    <AuditLog/>
 </div>
 
 <style>

@@ -14,6 +14,17 @@ Use `npm install` to install dependencies.
 > [!NOTE]
 > The devcontainer runs this automatically when it starts, but it needs to be ran manually if dependencies change while the container is up.
 
+You will also need a .env file with the following variables:
+
+```dotenv
+# The expected password
+AUTH_PASSWORD=MyPassword
+# Username used while logged in
+AUTH_USER_ID=miofa123
+# A random secret; generate with: openssl rand -hex 32
+AUTH_SECRET=<at least 32 characters>
+```
+
 Then start a development server with:
 
 ```sh

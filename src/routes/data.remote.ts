@@ -5,7 +5,8 @@ import {
 	getStore,
 	InvalidSubmissionId,
 	InvalidSubmissionToken,
-	SubmissionStatus
+	SubmissionStatus,
+	type SubmissionData
 } from '$lib/submissions';
 import {
 	decodeEditToken,
@@ -13,6 +14,9 @@ import {
 	InvalidEncodedToken
 } from '$lib/server/tokens';
 import { getStore as getAssetStore } from '$lib/assetStore';
+import { getLog } from '$lib/auditLog';
+
+const LOG_ACTOR = '<user>';
 
 const OptionalTrimmedString = (max: number) =>
 	v.optional(
@@ -193,7 +197,7 @@ export const editSubmission = form(
 				? await createAsset(input.profilePic)
 				: submission.data.user.profilePic;
 
-			await getStore().editSubmission(id, token, {
+            const editedSubmissionData: SubmissionData = {
 				user: {
 					name: input.displayName,
 					profilePic: profilePicAsset,
@@ -205,7 +209,18 @@ export const editSubmission = form(
 				},
 				message: input.message,
 				photo: photoAsset
+			};
+
+            getLog().addEntry({
+				actor: LOG_ACTOR,
+				eventType: 'SUBMISSION_EDITED',
+				eventData: {
+					submissionId: id,
+					submissionData: editedSubmissionData
+				}
 			});
+
+			await getStore().editSubmission(id, token, editedSubmissionData);
 
 			return { success: true as const, message: 'Submission updated and queued for review.' };
 		} catch (err) {

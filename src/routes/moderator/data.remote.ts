@@ -1,16 +1,14 @@
 import * as v from 'valibot';
 import { form, query } from '$app/server';
+import { requireModerator } from '$lib/auth';
 import { getStore, InvalidSubmissionId, SubmissionStatus } from '$lib/submissions';
-
-function requireModerator(): void {
-	// TODO
-}
+import { getLog } from '$lib/auditLog';
 
 /**
  * Moderator-only query: retrieves all submissions regardless of status.
  */
 export const listSubmissions = query(async () => {
-	requireModerator();
+	await requireModerator();
 	return await getStore().getSubmissions();
 });
 
@@ -27,7 +25,7 @@ export const setSubmissionStatus = form(
 		])
 	}),
 	async ({ id, status }) => {
-		requireModerator();
+		await requireModerator();
 		try {
 			await getStore().setStatus(id, status);
 			return { success: true as const };
@@ -48,11 +46,25 @@ export const deleteSubmission = form(
 		id: v.pipe(v.string(), v.uuid())
 	}),
 	async ({ id }) => {
-		requireModerator();
+		await requireModerator();
 		const deleted = await getStore().deleteSubmission(id);
 		if (!deleted) {
 			return { success: false as const, error: 'Submission not found.' };
 		}
 		return { success: true as const };
+	}
+);
+
+/**
+ * Retrieves a page of the audit log.
+ */
+export const getAuditLogPage = query(
+	v.object({
+		page: v.pipe(v.number(), v.integer(), v.minValue(0)),
+		pageSize: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))
+	}),
+	async ({ page, pageSize }) => {
+		await requireModerator();
+		return await getLog().getEntryPage({ page, pageSize });
 	}
 );
