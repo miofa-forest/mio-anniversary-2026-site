@@ -71,6 +71,7 @@
 		bind:value={() => auditLogPageSize, auditLogSetPageSize}
 	/>
 </div>
+<button onclick={() => auditLogRequest.refresh()}> Refresh </button>
 
 <style>
 	table {
@@ -86,5 +87,21 @@
 	td {
 		padding: 8px;
 		text-align: left;
+	}
+
+	button {
+		padding: 8px 16px;
+		background: #232334;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 6px;
+		color: #fff;
+		font-size: 0.85rem;
+		font-weight: 600;
+		text-decoration: none;
+		cursor: pointer;
+		transition: background 0.2s;
+	}
+	button:hover {
+		background: #34344c;
 	}
 </style>
