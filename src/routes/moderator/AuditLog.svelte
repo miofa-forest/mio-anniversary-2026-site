@@ -76,17 +76,28 @@
 <style>
 	table {
 		width: 100%;
-		border-collapse: collapse; /* Merges double borders into a single line */
-	}
-	table,
-	th,
-	td {
-		border: 1px solid black; /* Width, style, and color */
-	}
-	th,
-	td {
-		padding: 8px;
+		border-collapse: collapse;
+		font-size: 0.88rem;
 		text-align: left;
+		background: #141420;
+	}
+	th {
+		background: #1c1c2b;
+		padding: 12px 16px;
+		color: #cbd5e1;
+		font-weight: 700;
+		font-size: 0.8rem;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+	}
+	td {
+		padding: 14px 16px;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+		vertical-align: middle;
+	}
+	tr:hover td {
+		background: rgba(255, 255, 255, 0.02);
 	}
 
 	button {
