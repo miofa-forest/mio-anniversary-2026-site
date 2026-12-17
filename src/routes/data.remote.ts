@@ -207,6 +207,8 @@ export const editSubmission = form(
 				photo: photoAsset
 			};
 
+            await getStore().editSubmission(id, token, editedSubmissionData);
+
 			getLog().addEntry({
 				actor: LOG_ACTOR,
 				eventType: 'SUBMISSION_EDITED',
@@ -215,8 +217,6 @@ export const editSubmission = form(
 					submissionData: editedSubmissionData
 				}
 			});
-
-			await getStore().editSubmission(id, token, editedSubmissionData);
 
 			return { success: true as const, message: 'Submission updated and queued for review.' };
 		} catch (err) {
