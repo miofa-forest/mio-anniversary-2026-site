@@ -31,7 +31,7 @@ export const setSubmissionStatus = form(
 		try {
 			await getStore().setStatus(id, status);
 
-            getLog().addEntry({
+			getLog().addEntry({
 				actor: username ?? DEFAULT_ACTOR,
 				eventType: 'SUBMISSION_STATUS_UPDATED',
 				eventData: {
@@ -59,19 +59,19 @@ export const deleteSubmission = form(
 	}),
 	async ({ id }) => {
 		const { username } = await requireModerator();
-        
+
 		const deleted = await getStore().deleteSubmission(id);
 		if (!deleted) {
 			return { success: false as const, error: 'Submission not found.' };
 		}
 
-        getLog().addEntry({
-            actor: username ?? DEFAULT_ACTOR,
-            eventType: 'SUBMISSION_DELETED',
-            eventData: {
-                submissionId: id
-            }
-        });
+		getLog().addEntry({
+			actor: username ?? DEFAULT_ACTOR,
+			eventType: 'SUBMISSION_DELETED',
+			eventData: {
+				submissionId: id
+			}
+		});
 
 		return { success: true as const };
 	}

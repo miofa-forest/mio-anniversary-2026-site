@@ -104,7 +104,7 @@ export const newSubmission = form(
 			const photoAsset = await createAsset(input.photo);
 			const profilePicAsset = input.profilePic ? await createAsset(input.profilePic) : undefined;
 
-            const submissionData: SubmissionData = {
+			const submissionData: SubmissionData = {
 				user: {
 					name: input.displayName,
 					profilePic: profilePicAsset,
@@ -120,14 +120,14 @@ export const newSubmission = form(
 
 			const [id, token] = await getStore().addSubmission(submissionData);
 
-            getLog().addEntry({
-                actor: LOG_ACTOR,
-                eventType: 'SUBMISSION_ADDED',
-                eventData: {
-                    submissionId: id,
-                    submissionData: submissionData
-                }
-            });
+			getLog().addEntry({
+				actor: LOG_ACTOR,
+				eventType: 'SUBMISSION_ADDED',
+				eventData: {
+					submissionId: id,
+					submissionData: submissionData
+				}
+			});
 
 			return {
 				success: true as const,
@@ -218,7 +218,7 @@ export const editSubmission = form(
 				photo: photoAsset
 			};
 
-            await getStore().editSubmission(id, token, editedSubmissionData);
+			await getStore().editSubmission(id, token, editedSubmissionData);
 
 			getLog().addEntry({
 				actor: LOG_ACTOR,
