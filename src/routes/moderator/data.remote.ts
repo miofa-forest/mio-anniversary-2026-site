@@ -4,6 +4,8 @@ import { requireModerator } from '$lib/auth';
 import { getStore, InvalidSubmissionId, SubmissionStatus } from '$lib/submissions';
 import { getLog } from '$lib/auditLog';
 
+const DEFAULT_ACTOR = '<UNKNOWN>';
+
 /**
  * Moderator-only query: retrieves all submissions regardless of status.
  */
@@ -25,9 +27,19 @@ export const setSubmissionStatus = form(
 		])
 	}),
 	async ({ id, status }) => {
-		await requireModerator();
+		const { username } = await requireModerator();
 		try {
 			await getStore().setStatus(id, status);
+
+            getLog().addEntry({
+				actor: username ?? DEFAULT_ACTOR,
+				eventType: 'SUBMISSION_STATUS_UPDATED',
+				eventData: {
+					submissionId: id,
+					newStatus: status
+				}
+			});
+
 			return { success: true as const };
 		} catch (err) {
 			if (err instanceof InvalidSubmissionId) {
@@ -46,11 +58,21 @@ export const deleteSubmission = form(
 		id: v.pipe(v.string(), v.uuid())
 	}),
 	async ({ id }) => {
-		await requireModerator();
+		const { username } = await requireModerator();
+        
 		const deleted = await getStore().deleteSubmission(id);
 		if (!deleted) {
 			return { success: false as const, error: 'Submission not found.' };
 		}
+
+        getLog().addEntry({
+            actor: username ?? DEFAULT_ACTOR,
+            eventType: 'SUBMISSION_DELETED',
+            eventData: {
+                submissionId: id
+            }
+        });
+
 		return { success: true as const };
 	}
 );
