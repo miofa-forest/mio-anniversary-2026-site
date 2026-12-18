@@ -26,7 +26,27 @@
 	}
 
 	// Dashboard state
-	let submissions = $state<SubmissionItem[]>([]);
+	const submissionQuery = $derived(listSubmissions());
+	const submissions = $derived<SubmissionItem[]>(
+		(await submissionQuery).map((s) => ({
+			id: s.id,
+			submittedAt:
+				s.submittedAt instanceof Date ? s.submittedAt.toISOString() : String(s.submittedAt),
+			updatedAt: s.updatedAt instanceof Date ? s.updatedAt.toISOString() : String(s.updatedAt),
+			status: s.status,
+			user: {
+				name: s.data.user.name,
+				profilePic: s.data.user.profilePic ? `/assets/${s.data.user.profilePic}` : undefined,
+				country: s.data.user.country,
+				contact: s.data.user.contact
+					? { type: s.data.user.contact.type, info: s.data.user.contact.info }
+					: undefined
+			},
+			message: s.data.message,
+			photo: `/assets/${s.data.photo}`
+		}))
+	);
+
 	let counts = $derived({
 		total: submissions.length,
 		pending: submissions.filter((s) => s.status === 'PENDING').length,
@@ -47,7 +67,6 @@
 			return name.includes(q) || country.includes(q) || contact.includes(q) || message.includes(q);
 		});
 	});
-	let isLoading = $state(false);
 	let errorMessage = $state('');
 	let actionMessage = $state('');
 
@@ -55,37 +74,6 @@
 	let deleteModalItem = $state<SubmissionItem | null>(null);
 	let previewPhotoItem = $state<SubmissionItem | null>(null);
 	let isActionPending = $state(false);
-
-	async function loadSubmissions() {
-		isLoading = true;
-		errorMessage = '';
-		try {
-			const query = listSubmissions();
-			await query.refresh();
-			const raw = await query;
-			submissions = raw.map((s) => ({
-				id: s.id,
-				submittedAt:
-					s.submittedAt instanceof Date ? s.submittedAt.toISOString() : String(s.submittedAt),
-				updatedAt: s.updatedAt instanceof Date ? s.updatedAt.toISOString() : String(s.updatedAt),
-				status: s.status,
-				user: {
-					name: s.data.user.name,
-					profilePic: s.data.user.profilePic ? `/assets/${s.data.user.profilePic}` : undefined,
-					country: s.data.user.country,
-					contact: s.data.user.contact
-						? { type: s.data.user.contact.type, info: s.data.user.contact.info }
-						: undefined
-				},
-				message: s.data.message,
-				photo: `/assets/${s.data.photo}`
-			}));
-		} catch {
-			errorMessage = 'Could not load submissions. Please ensure you are signed in as staff.';
-		} finally {
-			isLoading = false;
-		}
-	}
 
 	function setFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'DENIED') {
 		currentFilter = filter;
@@ -134,14 +122,13 @@
 
 			<a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
 			<a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
-			<button class="refresh-btn" onclick={loadSubmissions} disabled={isLoading}>
-				{isLoading ? 'Refreshing...' : 'Refresh'}
+			<button
+				class="refresh-btn"
+				onclick={() => submissionQuery.refresh()}
+				disabled={submissionQuery.loading}
+			>
+				{submissionQuery.loading ? 'Refreshing...' : 'Refresh'}
 			</button>
-			<!-- TODO:
-            <SignOut>
-                <div slot="submitButton" class="logout-btn">Sign Out</div>
-            </SignOut> 
-            -->
 		</div>
 	</header>
 
@@ -255,7 +242,7 @@
 
 	<!-- TABLE CONTAINER -->
 	<div class="table-container">
-		{#if isLoading}
+		{#if submissionQuery.loading}
 			<div class="empty-state">
 				<p>Loading entries...</p>
 			</div>
@@ -354,7 +341,7 @@
 														const res = setSubmissionStatus.for(`approve-${sub.id}`).result;
 														if (res?.success) {
 															actionMessage = 'Submission marked as APPROVED';
-															await loadSubmissions();
+															submissionQuery.refresh();
 														} else {
 															errorMessage = res?.error || 'Failed to approve submission';
 														}
@@ -388,7 +375,7 @@
 													const res = setSubmissionStatus.for(`deny-${sub.id}`).result;
 													if (res?.success) {
 														actionMessage = 'Submission marked as DENIED';
-														await loadSubmissions();
+														submissionQuery.refresh();
 													} else {
 														errorMessage = res?.error || 'Failed to deny submission';
 													}
@@ -463,7 +450,7 @@
 							if (res?.success) {
 								actionMessage = 'Submission deleted';
 								deleteModalItem = null;
-								await loadSubmissions();
+								submissionQuery.refresh();
 							} else {
 								errorMessage = res?.error || 'Failed to delete submission';
 							}
