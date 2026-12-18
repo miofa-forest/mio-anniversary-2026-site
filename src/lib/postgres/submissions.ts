@@ -11,30 +11,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { submissionsTable } from './schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDatabase } from './postgres';
-import { isPowerOfTwo } from '$lib/utils';
-
-const TOKEN_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-if (!isPowerOfTwo(TOKEN_CHARSET.length)) {
-	// The charset length must be a power of 2 to avoid bias from the modulo
-	// i.e. every possible character must map to an equal amount of possible generated
-	// numbers to keep the probability distribution even
-	throw Error('Token charset length is not a power of 2');
-}
-
-/**
- * Securely generates a new token.
- *
- * @returns The generated token
- */
-function generateToken(): string {
-	const randomValues = new Uint8Array(20);
-	// Generate random values
-	crypto.getRandomValues(randomValues);
-	// Map each value to a character
-	const characters = randomValues.map((v) => TOKEN_CHARSET.charCodeAt(v % TOKEN_CHARSET.length));
-	// Merge into a string
-	return String.fromCharCode(...characters);
-}
+import { generateToken } from '$lib/server/tokens';
 
 /** Possible results of an update operation. */
 type UpdateStatus = 'UPDATED' | 'MISMATCH' | 'NOT_FOUND';
@@ -71,7 +48,7 @@ export class PostgresSubmissionStore implements SubmissionStore {
 	}
 
 	async addSubmission(data: SubmissionData): Promise<readonly [id: string, token: string]> {
-		const token = generateToken();
+		const token = generateToken(20);
 
 		const [result] = await this.#db
 			.insert(submissionsTable)
@@ -148,11 +125,18 @@ export class PostgresSubmissionStore implements SubmissionStore {
 		}
 	}
 
-	async getSubmission(id: string): Promise<Submission | undefined> {
+	async getSubmission(id: string, token?: string): Promise<Submission | undefined> {
 		const [row] = await this.#db
 			.select(SUBMISSION_RECORD_COLUMNS)
 			.from(submissionsTable)
-			.where(eq(submissionsTable.id, id));
+			.where(
+				and(
+					eq(submissionsTable.id, id),
+					token !== undefined
+						? eq(submissionsTable.tokenHash, sql`crypt(${token}, ${submissionsTable.tokenHash})`)
+						: undefined
+				)
+			);
 
 		if (!row) {
 			return undefined;
@@ -245,5 +229,16 @@ export class PostgresSubmissionStore implements SubmissionStore {
 				photo: row.photo
 			}
 		};
+	}
+
+	async setStatus(id: string, status: SubmissionStatus): Promise<void> {
+		const result = await this.#db
+			.update(submissionsTable)
+			.set({ status: status })
+			.where(eq(submissionsTable.id, id));
+
+		if (result.count == 0) {
+			throw new InvalidSubmissionId();
+		}
 	}
 }

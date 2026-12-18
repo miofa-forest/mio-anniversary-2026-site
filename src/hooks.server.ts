@@ -8,7 +8,8 @@ const authorizationHandle: Handle = async ({ event, resolve }) => {
 		const session = await event.locals.auth();
 		if (!session) {
 			// Redirect to the signin page if not authenticated
-			redirect(303, '/auth/signin');
+			const returnTo = encodeURIComponent(event.url.pathname + event.url.search);
+			redirect(303, `/auth/signin?callbackUrl=${returnTo}`);
 		}
 		if (!session.user.isModerator) {
 			error(403, 'Forbidden: You do not have permission to access this page.');

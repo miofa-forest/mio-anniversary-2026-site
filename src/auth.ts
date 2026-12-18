@@ -12,6 +12,7 @@ import {
 	RESTJSONErrorCodes,
 	type RESTGetCurrentUserGuildMemberResult
 } from 'discord-api-types/v10';
+import { generateToken } from '$lib/server/tokens';
 
 const PROVIDER_LOCAL = 'local-credentials';
 const PROVIDER_DISCORD = 'discord';
@@ -65,17 +66,18 @@ const ProductionEnvSchema = v.object({
  * Builds an auth config using the Credentials provider.
  *
  * @param config The provider config
- * @param isModerator Whether the
- * @returns
+ * @param isModerator Function that determines if a given user is a moderator
+ * @param options Additional options for the config
+ * @returns The provider config
  */
 function useCredentials<
 	CredentialsInputs extends Record<string, CredentialInput> = Record<string, CredentialInput>
 >(
 	config: Partial<CredentialsConfig<CredentialsInputs>>,
-	isModerator: (username: string) => boolean
+	isModerator: (username: string) => boolean,
+	options?: Partial<SvelteKitAuthConfig>
 ): SvelteKitAuthConfig {
 	return {
-		trustHost: true,
 		providers: [Credentials(config)],
 		callbacks: {
 			jwt({ token, account, user }) {
@@ -91,7 +93,8 @@ function useCredentials<
 				}
 				return session;
 			}
-		}
+		},
+		...options
 	};
 }
 
@@ -112,7 +115,11 @@ function testConfig(): SvelteKitAuthConfig {
 				id: 'test-user'
 			})
 		},
-		() => true
+		() => true,
+		{
+			trustHost: true,
+			secret: generateToken(32) // Use random secret
+		}
 	);
 }
 
