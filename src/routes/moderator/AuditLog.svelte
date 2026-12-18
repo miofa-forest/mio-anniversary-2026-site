@@ -10,6 +10,13 @@
 	const [auditLogPage, auditLogEntryCount] = $derived(await auditLogRequest);
 	const auditLogPageCount = $derived(Math.ceil(auditLogEntryCount / auditLogPageSize));
 
+	/**
+	 * Refresh all data.
+	 */
+	export function refresh(): void {
+		auditLogRequest.refresh();
+	}
+
 	function auditLogSetPage(page: number) {
 		// Make sure page doesn't go out of bounds
 		page = Math.max(0, Math.min(page, auditLogPageCount - 1));
@@ -58,7 +65,11 @@
 	</div>
 
 	<div class="flex w-full flex-col gap-6 sm:flex-row">
-		<button onclick={() => auditLogRequest.refresh()} class="w-fit"> Refresh </button>
+		<button
+			onclick={() => auditLogRequest.refresh()}
+			disabled={auditLogRequest.loading}
+			class="w-fit">Refresh</button
+		>
 		<div class="flex flex-row flex-nowrap items-center gap-2">
 			<label for="auditLogPage" class="whitespace-nowrap">Page:</label>
 			<input
