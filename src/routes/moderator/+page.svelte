@@ -287,7 +287,7 @@
 									onclick={() => (previewPhotoItem = sub)}
 									title="Click to view full photo"
 								>
-									<img src={sub.photo} alt="Submission photo" />
+									<img src={sub.photo} alt="Submission" />
 									<span class="zoom-pill">Zoom</span>
 								</button>
 							</td>
