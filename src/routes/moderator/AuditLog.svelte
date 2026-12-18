@@ -31,47 +31,55 @@
 	}
 </script>
 
-<h2>Audit Log</h2>
+<div class="flex h-auto max-h-full w-full flex-col gap-3 overflow-auto">
+	<h2 class="text-4xl">Audit Log</h2>
 
-<table>
-	<thead>
-		<tr>
-			<th>Timestamp</th>
-			<th>Actor</th>
-			<th>Event</th>
-			<th>Data</th>
-		</tr>
-	</thead>
-	<tbody>
-		{#each auditLogPage as entry (entry.logId)}
-			<tr>
-				<td>{entry.timestamp}</td>
-				<td>{entry.actor}</td>
-				<td>{entry.eventType}</td>
-				<td>{JSON.stringify(entry.eventData)}</td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
+	<div class="h-fit max-h-full min-h-[3lh] w-full overflow-auto">
+		<table>
+			<thead>
+				<tr>
+					<th>Timestamp</th>
+					<th>Actor</th>
+					<th>Event</th>
+					<th>Data</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each auditLogPage as entry (entry.logId)}
+					<tr>
+						<td>{entry.timestamp}</td>
+						<td>{entry.actor}</td>
+						<td>{entry.eventType}</td>
+						<td>{JSON.stringify(entry.eventData)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 
-<div class="flex flex-row">
-	<label for="auditLogPage">Page:</label>
-	<input
-		id="auditLogPage"
-		type="number"
-		bind:value={() => auditLogCurPage + 1, (p) => auditLogSetPage(p - 1)}
-	/>
-	<p class="w-fit">/ {auditLogPageCount}</p>
+	<div class="flex w-full flex-col gap-6 sm:flex-row">
+		<button onclick={() => auditLogRequest.refresh()} class="w-fit"> Refresh </button>
+		<div class="flex flex-row flex-nowrap items-center gap-2">
+			<label for="auditLogPage" class="whitespace-nowrap">Page:</label>
+			<input
+				id="auditLogPage"
+				type="number"
+				bind:value={() => auditLogCurPage + 1, (p) => auditLogSetPage(p - 1)}
+				class="box-content w-[7ch] bg-[#141420]"
+			/>
+			<p class="w-fit whitespace-nowrap">/ {auditLogPageCount}</p>
+		</div>
+		<div class="flex flex-row flex-nowrap items-center gap-2">
+			<label for="auditLogPageSize" class="whitespace-nowrap">Page Size:</label>
+			<input
+				id="auditLogPageSize"
+				type="number"
+				bind:value={() => auditLogPageSize, auditLogSetPageSize}
+				class="box-content w-[7ch] bg-[#141420]"
+			/>
+		</div>
+	</div>
 </div>
-<div>
-	<label for="auditLogPageSize">Page Size:</label>
-	<input
-		id="auditLogPageSize"
-		type="number"
-		bind:value={() => auditLogPageSize, auditLogSetPageSize}
-	/>
-</div>
-<button onclick={() => auditLogRequest.refresh()}> Refresh </button>
 
 <style>
 	table {
@@ -95,6 +103,7 @@
 		padding: 14px 16px;
 		border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 		vertical-align: middle;
+		color: #cbd5e1;
 	}
 	tr:hover td {
 		background: rgba(255, 255, 255, 0.02);

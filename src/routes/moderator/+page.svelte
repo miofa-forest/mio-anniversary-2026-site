@@ -105,6 +105,8 @@
 			return isoString;
 		}
 	}
+
+	let auditLogDialog: HTMLDialogElement;
 </script>
 
 <svelte:head>
@@ -128,6 +130,7 @@
 			<SignOut options={{ redirectTo: '/' }}>
 				<div slot="submitButton" class="view-site-btn">Sign out</div>
 			</SignOut>
+			<button class="view-site-btn" onclick={() => auditLogDialog.showModal()}> Audit Log </button>
 
 			<a href={resolve('/')} class="view-site-btn">&larr; Live Book Site</a>
 			<a href={resolve('/submit')} class="view-site-btn">+ New Submission</a>
@@ -524,7 +527,13 @@
 
 	<hr />
 
-	<AuditLog />
+	<dialog
+		bind:this={auditLogDialog}
+		closedby="any"
+		class="m-auto h-fit max-h-[90vh] w-[90vw] flex-col rounded-xl bg-[rgba(53,53,62)] p-4 text-[#cbd5e1] backdrop:backdrop-blur-md open:flex"
+	>
+		<AuditLog />
+	</dialog>
 </div>
 
 <style>

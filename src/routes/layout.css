@@ -1,13 +1,6 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
 
-* {
-	box-sizing: border-box;
-	margin: 0;
-	padding: 0;
-	user-select: none;
-}
-
 html {
 	scroll-behavior: smooth;
 }
