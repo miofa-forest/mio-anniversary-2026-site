@@ -11,15 +11,25 @@ export interface ImageShape {
 }
 
 /**
+ * Metadata of an asset file.
+ */
+export interface AssetFileMetadata {
+	/** The size of the file in bytes */
+	size: number;
+	/** Base64-encoded SHA-256 digest of the file data */
+	digest: string;
+	/** When the file was recorded */
+	timestamp: Date;
+	/** The file's MIME type */
+	mediaType: string;
+	/** The image shape, if known */
+	shape?: ImageShape;
+}
+
+/**
  * Metadata of an asset.
  */
 export interface AssetMetadata {
-	/** The asset's MIME type */
-	mediaType: string;
-	/** The size of the asset in bytes */
-	size: number;
-	/** The image shape, if known */
-	shape?: ImageShape;
 	/** The name of the original uploaded file */
 	originalFilename: string;
 }
@@ -30,7 +40,22 @@ export interface AssetMetadata {
 export interface Asset {
 	/** The asset metadata */
 	metadata: AssetMetadata;
-	/** The asset data */
+	/** Metadata of the original file */
+	original: AssetFileMetadata;
+}
+
+/**
+ * A file within an asset.
+ *
+ * While the Asset is the logical resource, an AssetFile is a concrete
+ * version of the file with a given content encoding and quality/size
+ */
+export interface AssetFile {
+	/** The asset metadata */
+	assetMetadata: AssetMetadata;
+	/** The file metadata */
+	metadata: AssetFileMetadata;
+	/** The file data */
 	data: Blob;
 }
 
@@ -43,15 +68,7 @@ export interface AssetStore {
 	 *
 	 * @param asset The asset to write
 	 */
-	writeAsset(asset: Asset): Promise<string>;
-
-	/**
-	 * Retrieves an asset's metadata.
-	 *
-	 * @param id The asset's ID
-	 * @returns THe asset metadata, or undefined if the asset was not found
-	 */
-	getAssetMetadata(id: string): Promise<AssetMetadata | undefined>;
+	writeAsset(data: Blob, metadata: AssetMetadata): Promise<string>;
 
 	/**
 	 * Retrieves an asset.
@@ -60,6 +77,14 @@ export interface AssetStore {
 	 * @returns THe asset, or undefined if the asset was not found
 	 */
 	getAsset(id: string): Promise<Asset | undefined>;
+
+	/**
+	 * Retrieves an asset file.
+	 *
+	 * @param id The asset's ID
+	 * @returns The asset file, or undefined if the asset was not found or does not have the requested file
+	 */
+	getAssetFile(id: string): Promise<AssetFile | undefined>;
 
 	/**
 	 * Deletes an asset.

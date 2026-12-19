@@ -78,13 +78,8 @@ export const listApprovedSubmissions = query(async () => {
 });
 
 async function createAsset(file: File): Promise<string> {
-	return await getAssetStore().writeAsset({
-		metadata: {
-			mediaType: file.type,
-			size: file.size,
-			originalFilename: file.name
-		},
-		data: file
+	return await getAssetStore().writeAsset(file, {
+		originalFilename: file.name
 	});
 }
 

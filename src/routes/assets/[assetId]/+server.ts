@@ -6,21 +6,24 @@ import mime from 'mime-types';
 export const GET: RequestHandler = async ({ params }) => {
 	const { assetId } = params;
 
-	const asset = await getAssetStore().getAsset(assetId);
-	if (!asset) {
+	const assetFile = await getAssetStore().getAssetFile(assetId);
+	if (!assetFile) {
 		error(404, 'File not found');
 	}
 
 	// Build a virtual filename
-	const extension = mime.extension(asset.metadata.mediaType);
+	const extension = mime.extension(assetFile.metadata.mediaType);
 	const suffix = extension ? `.${extension}` : '';
 	const filename = `${assetId}${suffix}`;
 
-	return new Response(asset.data, {
+	return new Response(assetFile.data, {
 		headers: {
-			'Content-Type': asset.metadata.mediaType,
+			'Content-Type': assetFile.metadata.mediaType || 'application/octet-stream',
 			'Content-Disposition': `attachment; filename="${filename}"`,
-			'Content-Length': asset.metadata.size.toString()
+			'Content-Length': assetFile.metadata.size.toString(),
+			'Content-Digest': `sha-256=:${assetFile.metadata.digest}:`,
+			ETag: `"${assetFile.metadata.digest}"`,
+			'Last-Modified': assetFile.metadata.timestamp.toUTCString()
 		}
 	});
 };
