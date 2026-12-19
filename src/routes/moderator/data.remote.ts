@@ -3,6 +3,7 @@ import { form, query } from '$app/server';
 import { requireModerator } from '$lib/auth';
 import { getStore, InvalidSubmissionId, SubmissionStatus } from '$lib/submissions';
 import { getLog } from '$lib/auditLog';
+import { getStore as getAssetStore } from '$lib/assetStore';
 
 const DEFAULT_ACTOR = '<UNKNOWN>';
 
@@ -72,6 +73,12 @@ export const deleteSubmission = form(
 				submissionId: id
 			}
 		});
+
+		// Clean up assets
+		if (deleted.data.user.profilePic) {
+			await getAssetStore().deleteAsset(deleted.data.user.profilePic);
+		}
+		await getAssetStore().deleteAsset(deleted.data.photo);
 
 		return { success: true as const };
 	}
