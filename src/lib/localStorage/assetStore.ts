@@ -147,6 +147,7 @@ async function writeAssetFile(data: Blob, base: string): Promise<void> {
 	const hash = createHash('sha256');
 	const passThrough = new PassThrough();
 
+	// Calculate hash while writing to disk
 	passThrough.on('data', (chunk) => {
 		hash.update(chunk);
 	});
