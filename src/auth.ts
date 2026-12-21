@@ -6,13 +6,8 @@ import Credentials, {
 	type CredentialsConfig
 } from '@auth/core/providers/credentials';
 import { dev } from '$app/env';
-import { DiscordAPIError, REST } from '@discordjs/rest';
-import {
-	Routes,
-	RESTJSONErrorCodes,
-	type RESTGetCurrentUserGuildMemberResult
-} from 'discord-api-types/v10';
 import { generateToken } from '$lib/server/tokens';
+import { getClient as getDiscordClient } from '$lib/server/discord';
 
 const PROVIDER_LOCAL = 'local-credentials';
 const PROVIDER_DISCORD = 'discord';
@@ -193,25 +188,10 @@ function productionConfig(): SvelteKitAuthConfig {
 					token.username = discordProfile.username;
 
 					if (account.access_token) {
-						try {
-							const rest = new REST({ version: '10', authPrefix: 'Bearer' }).setToken(
-								account.access_token
-							);
-							const member = (await rest.get(
-								Routes.userGuildMember(config.AUTH_DISCORD_GUILD_ID)
-							)) as RESTGetCurrentUserGuildMemberResult;
-							token.roles = member.roles.flatMap((roleId) => roleMapping[roleId] ?? []);
-						} catch (error: unknown) {
-							if (
-								error instanceof DiscordAPIError &&
-								error.code === RESTJSONErrorCodes.UnknownMember
-							) {
-								// User is not in the server
-								token.roles = [];
-							} else {
-								throw new Error('Failed to parse API response', { cause: error });
-							}
-						}
+                        const discordRoles = await getDiscordClient(account.access_token)
+                            .getRoles(config.AUTH_DISCORD_GUILD_ID);
+                        const appRoles = discordRoles.flatMap((roleId) => roleMapping[roleId] ?? []);
+                        token.roles = appRoles;
 					}
 				}
 				return token;
