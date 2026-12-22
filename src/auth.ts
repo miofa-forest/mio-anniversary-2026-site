@@ -8,6 +8,7 @@ import Credentials, {
 import { dev } from '$app/env';
 import { generateToken } from '$lib/server/tokens';
 import { getClient as getDiscordClient } from '$lib/server/discord';
+import { getCache } from '$lib/server/cache';
 
 const PROVIDER_LOCAL = 'local-credentials';
 const PROVIDER_DISCORD = 'discord';
@@ -159,6 +160,8 @@ function productionConfig(): SvelteKitAuthConfig {
 		[config.AUTH_DISCORD_MODERATOR_ROLE_ID]: Role.MODERATOR
 	};
 
+    const discordCache = getCache('discord');
+
 	return {
 		trustHost: true,
 		providers: [
@@ -188,10 +191,16 @@ function productionConfig(): SvelteKitAuthConfig {
 					token.username = discordProfile.username;
 
 					if (account.access_token) {
-                        const discordRoles = await getDiscordClient(account.access_token)
-                            .getRoles(config.AUTH_DISCORD_GUILD_ID);
-                        const appRoles = discordRoles.flatMap((roleId) => roleMapping[roleId] ?? []);
-                        token.roles = appRoles;
+                        const access_token = account.access_token;
+                        token.roles = await discordCache.getOrSet({
+                            key: discordProfile.id,
+                            ttl: '15m',
+                            factory: async () => {
+                                const client = getDiscordClient(access_token);
+                                const discordRoles = await client.getRoles(config.AUTH_DISCORD_GUILD_ID);
+                                return discordRoles.flatMap((roleId) => roleMapping[roleId] ?? []);
+                            }
+                        });
 					}
 				}
 				return token;
