@@ -160,7 +160,7 @@ function productionConfig(): SvelteKitAuthConfig {
 		[config.AUTH_DISCORD_MODERATOR_ROLE_ID]: Role.MODERATOR
 	};
 
-    const discordCache = getCache('discord');
+	const discordCache = getCache('discord');
 
 	return {
 		trustHost: true,
@@ -191,16 +191,16 @@ function productionConfig(): SvelteKitAuthConfig {
 					token.username = discordProfile.username;
 
 					if (account.access_token) {
-                        const access_token = account.access_token;
-                        token.roles = await discordCache.getOrSet({
-                            key: discordProfile.id,
-                            ttl: '15m',
-                            factory: async () => {
-                                const client = getDiscordClient(access_token);
-                                const discordRoles = await client.getRoles(config.AUTH_DISCORD_GUILD_ID);
-                                return discordRoles.flatMap((roleId) => roleMapping[roleId] ?? []);
-                            }
-                        });
+						const access_token = account.access_token;
+						token.roles = await discordCache.getOrSet({
+							key: discordProfile.id,
+							ttl: '15m',
+							factory: async () => {
+								const client = getDiscordClient(access_token);
+								const discordRoles = await client.getRoles(config.AUTH_DISCORD_GUILD_ID);
+								return discordRoles.flatMap((roleId) => roleMapping[roleId] ?? []);
+							}
+						});
 					}
 				}
 				return token;

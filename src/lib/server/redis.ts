@@ -3,9 +3,9 @@ import { Redis } from 'ioredis';
 import { readFileSync } from 'node:fs';
 
 const EnvSchema = v.object({
-    CACHE_HOST: v.string(),
-    CACHE_PASSWORD: v.string(),
-    CACHE_CA_CERT_PATH: v.optional(v.string()),
+	CACHE_HOST: v.string(),
+	CACHE_PASSWORD: v.string(),
+	CACHE_CA_CERT_PATH: v.optional(v.string())
 });
 
 type EnvConfig = v.InferOutput<typeof EnvSchema>;
@@ -16,7 +16,7 @@ type EnvConfig = v.InferOutput<typeof EnvSchema>;
  * @returns The config
  */
 function getEnvConfig(): EnvConfig {
-    return v.parse(EnvSchema, process.env);
+	return v.parse(EnvSchema, process.env);
 }
 
 /**
@@ -25,15 +25,17 @@ function getEnvConfig(): EnvConfig {
  * @returns The created instance
  */
 function createClient(): Redis {
-    const config = getEnvConfig();
+	const config = getEnvConfig();
 
-    return new Redis({
-        host: config.CACHE_HOST,
-        password: config.CACHE_PASSWORD,
-        tls: config.CACHE_CA_CERT_PATH ? {
-            ca: readFileSync(config.CACHE_CA_CERT_PATH)
-        } : undefined
-    });
+	return new Redis({
+		host: config.CACHE_HOST,
+		password: config.CACHE_PASSWORD,
+		tls: config.CACHE_CA_CERT_PATH
+			? {
+					ca: readFileSync(config.CACHE_CA_CERT_PATH)
+				}
+			: undefined
+	});
 }
 
 /** The active client */
@@ -45,10 +47,10 @@ let client: Redis | null = null;
  * @returns The active client
  */
 export function getClient(): Redis {
-    if (!client) {
-        // Initialize the store
-        client = createClient();
-    }
+	if (!client) {
+		// Initialize the store
+		client = createClient();
+	}
 
-    return client;
+	return client;
 }
