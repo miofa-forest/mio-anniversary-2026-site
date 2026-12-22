@@ -11,6 +11,7 @@ import { getClient } from './redis';
 function createCache() {
     const redis = getClient();
     return new BentoCache({
+        prefix: 'bento',
         default: 'multitier',
         stores: {
             multitier: bentostore()
