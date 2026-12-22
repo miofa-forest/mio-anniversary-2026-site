@@ -33,6 +33,7 @@
 		"@types/node": "^26",
 		"@vitest/browser-playwright": "^5.0.0",
 		"bentocache": "^1.6.1",
+		"better-auth": "^1.7.31",
 		"eslint": "^10.16.0",
 		"eslint-config-prettier": "^10.1.9",
 		"eslint-plugin-svelte": "^3.19.0",
@@ -57,5 +58,11 @@
 		"drizzle-kit": "^0.31.11",
 		"drizzle-orm": "^0.45.4",
 		"postgres": "^4.2.0"
+	},
+	"//": "Bento's has an (optional, not used) peer on a version that is one too old for BetterAuth",
+	"overrides": {
+		"bentocache": {
+			"kysely": "^0.28.17"
+		}
 	}
 }
