@@ -1,17 +1,29 @@
 import { error, redirect, type Handle } from '@sveltejs/kit';
-import { handle as authenticationHandle } from './auth';
 import { sequence } from '@sveltejs/kit/hooks';
+import { auth } from '$lib/server/auth';
+import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { building } from '$app/env';
+import { Role } from '$lib/auth';
+
+const authenticationHandle: Handle = async ({ event, resolve }) => {
+	// Load session into locals
+	event.locals.session = await auth.api.getSession({
+		headers: event.request.headers
+	});
+
+	return svelteKitHandler({ event, resolve, auth, building });
+};
 
 const authorizationHandle: Handle = async ({ event, resolve }) => {
 	// All routes under /moderator require moderator login
 	if (event.url.pathname.startsWith('/moderator')) {
-		const session = await event.locals.auth();
+		const session = event.locals.session;
 		if (!session) {
 			// Redirect to the signin page if not authenticated
 			const returnTo = encodeURIComponent(event.url.pathname + event.url.search);
 			redirect(303, `/auth/signin?callbackUrl=${returnTo}`);
 		}
-		if (!session.user.isModerator) {
+		if (!session.user.roles.includes(Role.MODERATOR)) {
 			error(403, 'Forbidden: You do not have permission to access this page.');
 		}
 	}
