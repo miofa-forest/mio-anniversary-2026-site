@@ -6,6 +6,7 @@ import { getClient as getDiscordClient } from '$lib/server/discord';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { Role } from '$lib/auth';
+import { error } from '@sveltejs/kit';
 
 const EnvSchema = v.object({
 	AUTH_DISCORD_CLIENT_ID: v.pipe(v.string(), v.trim(), v.nonEmpty('Client ID cannot be empty')),
@@ -104,3 +105,25 @@ export const auth = betterAuth({
 		sveltekitCookies(getRequestEvent)
 	]
 });
+
+/**
+ * Validates that the user is currently logged in and is a moderator.
+ *
+ * Otherwise, fails the request with the appropriate error.
+ *
+ * @returns The user data
+ */
+export async function requireModerator() {
+	const { locals } = getRequestEvent();
+	const session = await locals.session;
+
+	if (!session) {
+		error(401, 'Unauthorized');
+	}
+
+	if (!session.user.roles.includes(Role.MODERATOR)) {
+		error(403, 'Forbidden');
+	}
+
+	return session.user;
+}
