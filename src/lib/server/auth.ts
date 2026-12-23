@@ -42,7 +42,8 @@ function createAuth() {
 		socialProviders: {
 			discord: {
 				clientId: config.AUTH_DISCORD_CLIENT_ID,
-				clientSecret: config.AUTH_DISCORD_CLIENT_SECRET
+				clientSecret: config.AUTH_DISCORD_CLIENT_SECRET,
+				scope: ['guilds.members.read']
 			}
 		},
 		advanced: {
