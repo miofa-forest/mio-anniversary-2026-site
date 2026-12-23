@@ -114,7 +114,7 @@
 		</div>
 		<div class="header-actions">
 			<span class="staff-badge">
-				@{data.session?.user.username ?? 'Anonymous'}
+				@{data.user?.username ?? 'Anonymous'}
 			</span>
 			<SignOut options={{ redirectTo: '/' }}>
 				<div slot="submitButton" class="view-site-btn">Sign out</div>
