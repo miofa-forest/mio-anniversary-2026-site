@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { SignOut } from '@auth/sveltekit/components';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import AuditLog from './AuditLog.svelte';
 	import { deleteSubmission, listSubmissions, setSubmissionStatus } from './data.remote';
+	import { authClient } from '$lib/auth';
+	import { goto } from '$app/navigation';
 
 	const { data }: PageProps = $props();
 
@@ -116,9 +117,18 @@
 			<span class="staff-badge">
 				@{data.user?.username ?? 'Anonymous'}
 			</span>
-			<SignOut options={{ redirectTo: '/' }}>
-				<div slot="submitButton" class="view-site-btn">Sign out</div>
-			</SignOut>
+			<button
+				class="view-site-btn"
+				onclick={async () => {
+					await authClient.signOut({
+						fetchOptions: {
+							onSuccess: () => {
+								goto(resolve('/'), { invalidateAll: true });
+							}
+						}
+					});
+				}}>Sign Out</button
+			>
 			<button
 				class="view-site-btn"
 				onclick={() => {
