@@ -1,11 +1,13 @@
 import { error, redirect, type Handle } from '@sveltejs/kit';
 import { sequence } from '@sveltejs/kit/hooks';
-import { auth } from '$lib/server/auth';
+import { getAuth } from '$lib/server/auth';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { building } from '$app/env';
 import { Role } from '$lib/auth';
 
 const authenticationHandle: Handle = async ({ event, resolve }) => {
+	const auth = getAuth();
+
 	// Load session into locals
 	event.locals.session = await auth.api.getSession({
 		headers: event.request.headers

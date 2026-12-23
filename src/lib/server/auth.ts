@@ -23,93 +23,95 @@ const EnvSchema = v.object({
 	)
 });
 
-const config = v.parse(EnvSchema, process.env);
-
-// Mapping from discord roles to application roles
-const roleMapping = {
-	[config.AUTH_DISCORD_MODERATOR_ROLE_ID]: Role.MODERATOR
-};
-
-function createState() {
-	return {
-		discord: {
-			cache: getCache('discord')
-		}
-	};
-}
-
-type State = ReturnType<typeof createState>;
-
-let state: State | null = null;
-
 /**
- * Retrives the auth state, initializing it if needed.
+ * Creates the auth instance from the environment.
  *
- * @returns The active state
+ * @returns The instance
  */
-function getState(): State {
-	if (!state) {
-		// Initialize the store
-		state = createState();
-	}
+function createAuth() {
+	const config = v.parse(EnvSchema, process.env);
 
-	return state;
-}
+	// Mapping from discord roles to application roles
+	const roleMapping = {
+		[config.AUTH_DISCORD_MODERATOR_ROLE_ID]: Role.MODERATOR
+	};
 
-export const auth = betterAuth({
-	socialProviders: {
-		discord: {
-			clientId: config.AUTH_DISCORD_CLIENT_ID,
-			clientSecret: config.AUTH_DISCORD_CLIENT_SECRET
-		}
-	},
-	advanced: {
-		cookies: {
-			account_data: {
-				attributes: {
-					maxAge: 60 * 60 * 24 * 7 // 7 days
+	const discordCache = getCache('discord');
+
+	const auth = betterAuth({
+		socialProviders: {
+			discord: {
+				clientId: config.AUTH_DISCORD_CLIENT_ID,
+				clientSecret: config.AUTH_DISCORD_CLIENT_SECRET
+			}
+		},
+		advanced: {
+			cookies: {
+				account_data: {
+					attributes: {
+						maxAge: 60 * 60 * 24 * 7 // 7 days
+					}
 				}
 			}
-		}
-	},
-	plugins: [
-		customSession(async ({ user, session }, ctx) => {
-			const state = getState();
+		},
+		plugins: [
+			customSession(async ({ user, session }, ctx) => {
+				const { username, roles } = await discordCache.getOrSet({
+					key: user.id,
+					ttl: '15m',
+					factory: async () => {
+						const { accessToken } = await auth.api.getAccessToken({
+							body: {
+								useAccountCookie: true
+							},
+							headers: ctx.headers
+						});
 
-			const { username, roles } = await state.discord.cache.getOrSet({
-				key: user.id,
-				ttl: '15m',
-				factory: async () => {
-					const { accessToken } = await auth.api.getAccessToken({
-						body: {
-							useAccountCookie: true
-						},
-						headers: ctx.headers
-					});
+						const client = getDiscordClient(accessToken);
+						const discordUser = await client.getUser();
+						const discordRoles = await client.getRoles(config.AUTH_DISCORD_GUILD_ID);
 
-					const client = getDiscordClient(accessToken);
-					const discordUser = await client.getUser();
-					const discordRoles = await client.getRoles(config.AUTH_DISCORD_GUILD_ID);
+						return {
+							username: discordUser.username,
+							roles: discordRoles.flatMap((roleId) => roleMapping[roleId] ?? [])
+						};
+					}
+				});
 
-					return {
-						username: discordUser.username,
-						roles: discordRoles.flatMap((roleId) => roleMapping[roleId] ?? [])
-					};
-				}
-			});
+				return {
+					user: {
+						...user,
+						username: username,
+						roles: roles
+					},
+					session
+				};
+			}),
+			sveltekitCookies(getRequestEvent)
+		]
+	});
 
-			return {
-				user: {
-					...user,
-					username: username,
-					roles: roles
-				},
-				session
-			};
-		}),
-		sveltekitCookies(getRequestEvent)
-	]
-});
+	return auth;
+}
+
+/** Auth instance type */
+export type Auth = ReturnType<typeof createAuth>;
+
+let auth: Auth | null = null;
+
+/**
+ * Retrives the auth instance, initializing it if needed.
+ *
+ * @returns The active instance
+ */
+export function getAuth(): Auth {
+	if (!auth) {
+		// Initialize the store
+		auth = createAuth();
+	}
+
+	return auth;
+}
 
 /**
  * Validates that the user is currently logged in and is a moderator.
