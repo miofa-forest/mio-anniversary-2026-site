@@ -2,8 +2,21 @@ import { DiscordAPIError, REST } from '@discordjs/rest';
 import {
 	Routes,
 	RESTJSONErrorCodes,
-	type RESTGetCurrentUserGuildMemberResult
+	type RESTGetCurrentUserGuildMemberResult,
+	type RESTGetAPICurrentUserResult
 } from 'discord-api-types/v10';
+
+/**
+ * Global information of a Discord user.
+ */
+export interface DiscordUser {
+	/** The snowflake ID */
+	id: string;
+	/** The username */
+	username: string;
+	/** The global display name, if set */
+	displayName: string | null;
+}
 
 /**
  * A client for interacting with Discord as a user.
@@ -19,6 +32,24 @@ class DiscordClient {
 	 */
 	constructor(token: string) {
 		this.#rest = new REST({ version: '10', authPrefix: 'Bearer' }).setToken(token);
+	}
+
+	/**
+	 * Retrieves the user's global information.
+	 *
+	 * @returns The user
+	 */
+	async getUser(): Promise<DiscordUser> {
+		try {
+			const user = (await this.#rest.get(Routes.user())) as RESTGetAPICurrentUserResult;
+			return {
+				id: user.id,
+				username: user.username,
+				displayName: user.global_name
+			};
+		} catch (error: unknown) {
+			throw new Error('Failed fetch Discord user information', { cause: error });
+		}
 	}
 
 	/**

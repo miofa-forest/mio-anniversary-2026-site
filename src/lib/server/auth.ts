@@ -76,7 +76,7 @@ export const auth = betterAuth({
 		customSession(async ({ user, session }, ctx) => {
 			const state = getState();
 
-			const roles = await state.discord.cache.getOrSet({
+			const { username, roles } = await state.discord.cache.getOrSet({
 				key: user.id,
 				ttl: '15m',
 				factory: async () => {
@@ -88,15 +88,20 @@ export const auth = betterAuth({
 					});
 
 					const client = getDiscordClient(accessToken);
+					const discordUser = await client.getUser();
 					const discordRoles = await client.getRoles(config.AUTH_DISCORD_GUILD_ID);
-					return discordRoles.flatMap((roleId) => roleMapping[roleId] ?? []);
+
+					return {
+						username: discordUser.username,
+						roles: discordRoles.flatMap((roleId) => roleMapping[roleId] ?? [])
+					};
 				}
 			});
 
 			return {
 				user: {
 					...user,
-					username: '', // TODO
+					username: username,
 					roles: roles
 				},
 				session
