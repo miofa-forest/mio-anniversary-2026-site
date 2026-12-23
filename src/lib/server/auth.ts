@@ -122,8 +122,9 @@ export function getAuth(): Auth {
  * @returns The user data
  */
 export async function requireModerator() {
-	const { locals } = getRequestEvent();
-	const session = await locals.session;
+	const {
+		locals: { session }
+	} = getRequestEvent();
 
 	if (!session) {
 		error(401, 'Unauthorized');
