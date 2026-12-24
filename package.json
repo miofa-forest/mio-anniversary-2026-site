@@ -21,6 +21,7 @@
 	},
 	"devDependencies": {
 		"@auth/sveltekit": "^1.11.3",
+		"@better-auth/redis-storage": "^1.7.31",
 		"@discordjs/rest": "^2.6.3",
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.63.0",

@@ -7,6 +7,8 @@ import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { Role } from '$lib/auth';
 import { error } from '@sveltejs/kit';
+import { redisStorage } from '@better-auth/redis-storage';
+import { getClient as getRedisClient } from './redis';
 
 const EnvSchema = v.object({
 	AUTH_DISCORD_CLIENT_ID: v.pipe(v.string(), v.trim(), v.nonEmpty('Client ID cannot be empty')),
@@ -46,6 +48,15 @@ function createAuth() {
 				scope: ['guilds.members.read']
 			}
 		},
+		session: {
+			expiresIn: 60 * 60 * 24 * 7, // 7 days
+			updateAge: 60 * 60 * 24, // 1 day
+			cookieCache: {
+				enabled: true,
+				maxAge: 60 * 5, // 5 minutes
+				refreshCache: false
+			}
+		},
 		advanced: {
 			cookies: {
 				account_data: {
@@ -55,6 +66,10 @@ function createAuth() {
 				}
 			}
 		},
+		secondaryStorage: redisStorage({
+			client: getRedisClient(),
+			keyPrefix: 'better-auth:'
+		}),
 		plugins: [
 			customSession(async ({ user, session }, ctx) => {
 				const { username, roles } = await discordCache.getOrSet({
