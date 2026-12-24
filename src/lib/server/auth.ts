@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from 'better-auth';
 import { customSession } from 'better-auth/plugins';
 import { getCache } from './cache';
 import { getClient as getDiscordClient } from '$lib/server/discord';
@@ -9,6 +9,9 @@ import { Role } from '$lib/auth';
 import { error } from '@sveltejs/kit';
 import { redisStorage } from '@better-auth/redis-storage';
 import { getClient as getRedisClient } from './redis';
+import { createAuthEndpoint } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
+import { generateToken } from './tokens';
 
 const EnvSchema = v.object({
 	AUTH_DISCORD_CLIENT_ID: v.pipe(v.string(), v.trim(), v.nonEmpty('Client ID cannot be empty')),
@@ -117,8 +120,82 @@ function createAuth() {
 	return betterAuth(createAuthConfig());
 }
 
+type ProdAuth = ReturnType<typeof createAuth>;
+type AuthOptions = Omit<ProdAuth['options'], 'socialProviders' | 'plugins'>;
+type AuthContext = Omit<ProdAuth['$context'], 'then' | 'finally'>;
+
 /** Auth instance type */
-export type Auth = ReturnType<typeof createAuth>;
+export type Auth = Omit<ProdAuth, 'options' | '$context'> & {
+	options: AuthOptions;
+	$context: AuthContext;
+};
+
+const staticAuthPlugin = () =>
+	({
+		id: 'static-login',
+		endpoints: {
+			staticSignIn: createAuthEndpoint(
+				'/sign-in/static',
+				{
+					method: 'POST',
+					body: v.object({
+						userId: v.string()
+					})
+				},
+				async (ctx) => {
+					const { userId } = ctx.body;
+
+					let user = await ctx.context.internalAdapter.findUserById(userId);
+					if (!user) {
+						user = await ctx.context.internalAdapter.createUser(
+							{
+								id: userId,
+								email: `${userId}@test.invalid`,
+								name: `Static User ${userId}`,
+								emailVerified: true,
+								createdAt: new Date(),
+								updatedAt: new Date()
+							},
+							ctx
+						);
+					}
+
+					const session = await ctx.context.internalAdapter.createSession(user.id);
+					await setSessionCookie(ctx, { session, user });
+
+					return ctx.json({ user, session });
+				}
+			)
+		}
+	}) satisfies BetterAuthPlugin;
+
+function createTestAuth(): Auth {
+	const config = createAuthConfig();
+	return betterAuth({
+		...config,
+		secret: generateToken(32),
+		socialProviders: {},
+		plugins: [
+			staticAuthPlugin(),
+			customSession(async ({ user, session }) => ({
+				user: {
+					...user,
+					username: user.id,
+					roles: [user.id].flatMap((id) => {
+						switch (id) {
+							case 'moderator':
+								return [Role.MODERATOR];
+							default:
+								return [];
+						}
+					})
+				},
+				session
+			})),
+			sveltekitCookies(getRequestEvent)
+		]
+	} satisfies BetterAuthOptions);
+}
 
 let auth: Auth | null = null;
 
@@ -130,7 +207,7 @@ let auth: Auth | null = null;
 export function getAuth(): Auth {
 	if (!auth) {
 		// Initialize the store
-		auth = createAuth();
+		auth = process.env.TEST_TYPE === 'e2e' ? createTestAuth() : createAuth();
 	}
 
 	return auth;
