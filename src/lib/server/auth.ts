@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { customSession } from 'better-auth/plugins';
 import { getCache } from './cache';
 import { getClient as getDiscordClient } from '$lib/server/discord';
@@ -26,11 +26,11 @@ const EnvSchema = v.object({
 });
 
 /**
- * Creates the auth instance from the environment.
+ * Creates the auth configuration from the environment.
  *
- * @returns The instance
+ * @returns The configuration
  */
-function createAuth() {
+function createAuthConfig() {
 	const config = v.parse(EnvSchema, process.env);
 
 	// Mapping from discord roles to application roles
@@ -40,7 +40,7 @@ function createAuth() {
 
 	const discordCache = getCache('discord');
 
-	const auth = betterAuth({
+	return {
 		socialProviders: {
 			discord: {
 				clientId: config.AUTH_DISCORD_CLIENT_ID,
@@ -76,7 +76,7 @@ function createAuth() {
 					key: user.id,
 					ttl: '15m',
 					factory: async () => {
-						const { accessToken } = await auth.api.getAccessToken({
+						const { accessToken } = await getAuth().api.getAccessToken({
 							body: {
 								useAccountCookie: true
 							},
@@ -105,9 +105,16 @@ function createAuth() {
 			}),
 			sveltekitCookies(getRequestEvent)
 		]
-	});
+	} satisfies BetterAuthOptions;
+}
 
-	return auth;
+/**
+ * Creates the auth instance from the environment.
+ *
+ * @returns The instance
+ */
+function createAuth() {
+	return betterAuth(createAuthConfig());
 }
 
 /** Auth instance type */
