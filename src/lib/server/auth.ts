@@ -130,6 +130,7 @@ export type Auth = Omit<ProdAuth, 'options' | '$context'> & {
 	$context: AuthContext;
 };
 
+/** Plugin that does static authentication */
 const staticAuthPlugin = () =>
 	({
 		id: 'static-login',
@@ -169,6 +170,11 @@ const staticAuthPlugin = () =>
 		}
 	}) satisfies BetterAuthPlugin;
 
+/**
+ * Creates the test auth instance from the environment.
+ *
+ * @returns The instance
+ */
 function createTestAuth(): Auth {
 	const config = createAuthConfig();
 	return betterAuth({
@@ -197,6 +203,7 @@ function createTestAuth(): Auth {
 	} satisfies BetterAuthOptions);
 }
 
+/** Active auth instance */
 let auth: Auth | null = null;
 
 /**
