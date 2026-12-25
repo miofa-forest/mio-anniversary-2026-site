@@ -1,14 +1,14 @@
 {
   "features": {
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
-      "version": "1.10.3",
-      "resolved": "ghcr.io/devcontainers/features/docker-outside-of-docker@sha256:b499ed838d362615b0681c2eca96525b009ecdbc1f2679351930b10fd3894bcd",
-      "integrity": "sha256:b499ed838d362615b0681c2eca96525b009ecdbc1f2679351930b10fd3894bcd"
+      "version": "1.11.0",
+      "resolved": "ghcr.io/devcontainers/features/docker-outside-of-docker@sha256:7e91ad401969374e320343c36866565260db6a579acec214df46e9682b4b3a52",
+      "integrity": "sha256:7e91ad401969374e320343c36866565260db6a579acec214df46e9682b4b3a52"
     },
     "ghcr.io/guiyomh/features/vim": {
-      "version": "0.0.1",
-      "resolved": "ghcr.io/guiyomh/features/vim@sha256:53c64a458fe88f40862ad5f94ea3f8d7fdf46c3fb42bdaa8a6a09f7d44f182f7",
-      "integrity": "sha256:53c64a458fe88f40862ad5f94ea3f8d7fdf46c3fb42bdaa8a6a09f7d44f182f7"
+      "version": "0.0.2",
+      "resolved": "ghcr.io/guiyomh/features/vim@sha256:753e31e0e2f1cb09376bd0053d1865f91bd0a8b6dee5ff20da9296598eff8999",
+      "integrity": "sha256:753e31e0e2f1cb09376bd0053d1865f91bd0a8b6dee5ff20da9296598eff8999"
     }
   }
 }
