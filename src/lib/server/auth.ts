@@ -130,6 +130,13 @@ export type Auth = Omit<ProdAuth, 'options' | '$context'> & {
 	$context: AuthContext;
 };
 
+/** Aggregate session data */
+export type AuthSession = Auth['$Infer']['Session'];
+/** Logged in user data */
+export type User = AuthSession['user'];
+/** Login session */
+export type Session = AuthSession['session'];
+
 /** Plugin that does static authentication */
 const staticAuthPlugin = () =>
 	({

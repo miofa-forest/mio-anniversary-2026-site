@@ -1,4 +1,4 @@
-import type { Auth } from '$lib/server/auth';
+import type { AuthSession } from '$lib/server/auth';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
@@ -6,7 +6,7 @@ declare global {
 	namespace App {
 		// interface Error {}
 		interface Locals {
-			session: Auth['$Infer']['Session'] | null;
+			session: AuthSession | null;
 		}
 		// interface PageData {}
 		// interface PageState {}
