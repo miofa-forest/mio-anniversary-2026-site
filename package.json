@@ -14,7 +14,7 @@
 		"format": "prettier --write .",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run && npm run test:e2e",
-		"test:e2e": "playwright install chromium && playwright test",
+		"test:e2e": "playwright install chromium && tsx ./e2e/run_tests.ts",
 		"migrations:generate": "drizzle-kit generate",
 		"migrations:apply": "drizzle-kit migrate",
 		"genAuthSecret": "auth secret"

@@ -1,7 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-	globalSetup: './e2e/global-setup',
 	webServer: {
 		command: 'npm run build && npm run preview',
 		port: 4173,
