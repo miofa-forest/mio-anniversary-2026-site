@@ -285,7 +285,10 @@ let store: SubmissionStore | null = null;
  * @returns The created instance
  */
 function createStore(): SubmissionStore {
-	return new PostgresSubmissionStore();
+	// TODO: Use a postgres testcontainer
+	return process.env.TEST_TYPE === 'e2e'
+		? new TestSubmissionStore()
+		: new PostgresSubmissionStore();
 }
 
 /**
