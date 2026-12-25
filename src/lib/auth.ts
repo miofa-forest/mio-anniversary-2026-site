@@ -5,7 +5,7 @@ import { createAuthClient } from 'better-auth/svelte';
  */
 export enum Role {
 	/** A moderator */
-	MODERATOR
+	MODERATOR = 'moderator'
 }
 
 /** Client of the authentication system */
