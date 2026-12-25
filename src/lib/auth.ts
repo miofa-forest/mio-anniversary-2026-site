@@ -8,4 +8,5 @@ export enum Role {
 	MODERATOR
 }
 
+/** Client of the authentication system */
 export const authClient = createAuthClient();
