@@ -1,3 +1,4 @@
+import { randomUUIDv7 } from 'crypto';
 import { PostgresAuditLog } from './postgres/auditLog';
 
 /**
@@ -69,6 +70,44 @@ export interface AuditLog {
 	}): Promise<readonly [page: AuditLogEntry[], entryCount: number]>;
 }
 
+/**
+ * In-memory submission log used for testing.
+ */
+class TestAuditLog implements AuditLog {
+	/** Log storage */
+	#log: AuditLogEntry[] = [];
+
+	async addEntry(event: AuditLogEvent): Promise<string> {
+		const entry = {
+			...event,
+			timestamp: new Date(),
+			logId: randomUUIDv7()
+		} satisfies AuditLogEntry;
+		this.#log.push(entry);
+		return entry.logId;
+	}
+
+	async getEntry(logId: string): Promise<AuditLogEntry | undefined> {
+		return this.#log.find((l) => l.logId === logId);
+	}
+
+	async *getEntries(): AsyncIterableIterator<AuditLogEntry> {
+		yield* this.#log;
+	}
+
+	async getEntryPage({
+		page,
+		pageSize
+	}: {
+		page: number;
+		pageSize: number;
+	}): Promise<readonly [page: AuditLogEntry[], entryCount: number]> {
+		const pageStart = page * pageSize;
+		const pageEnd = pageStart + pageSize;
+		return [this.#log.slice(pageStart, pageEnd), this.#log.length];
+	}
+}
+
 /** The active log */
 let log: AuditLog | null = null;
 
@@ -78,7 +117,8 @@ let log: AuditLog | null = null;
  * @returns The created instance
  */
 function createLog(): AuditLog {
-	return new PostgresAuditLog();
+	// TODO: Use a postgres testcontainer
+	return process.env.TEST_TYPE === 'e2e' ? new TestAuditLog() : new PostgresAuditLog();
 }
 
 /**
