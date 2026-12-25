@@ -10,7 +10,7 @@ async function runPlaywrightTests() {
 
 	const child = spawn('npx', ['playwright', 'test'], {
 		stdio: 'inherit',
-		shell: true,
+		shell: false,
 		env: {
 			// Forward existing env
 			...process.env,
