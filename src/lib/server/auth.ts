@@ -121,7 +121,7 @@ function createAuth() {
 }
 
 type ProdAuth = ReturnType<typeof createAuth>;
-type AuthOptions = Omit<ProdAuth['options'], 'socialProviders' | 'plugins' | 'secondaryStorage'>;
+type AuthOptions = Omit<ProdAuth['options'], 'socialProviders' | 'plugins'>;
 type AuthContext = Omit<ProdAuth['$context'], 'then' | 'finally'>;
 
 /** Auth instance type */
@@ -175,7 +175,6 @@ function createTestAuth(): Auth {
 		...config,
 		secret: generateToken(32),
 		socialProviders: {},
-		secondaryStorage: undefined,
 		plugins: [
 			staticAuthPlugin(),
 			customSession(async ({ user, session }) => ({
