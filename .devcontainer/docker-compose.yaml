@@ -6,6 +6,7 @@ x-parameters:
   - &database-dbname "${DATABASE_DBNAME:-site}"
   - &database-username "${DATABASE_USERNAME:-server}"
   - &database-password "${DATABASE_PASSWORD:-SamplePassword}"
+  - &cache-password "${CACHE_PASSWORD:-SamplePassword}"
 
 services:
   devcontainer:
@@ -36,6 +37,8 @@ services:
       DATABASE_DBNAME: *database-dbname
       DATABASE_USERNAME: *database-username
       DATABASE_PASSWORD: *database-password
+      CACHE_HOST: cache
+      CACHE_PASSWORD: *cache-password
 
   db:
     build:
@@ -56,8 +59,22 @@ services:
       DATABASE_USER: *database-username
       DATABASE_PASSWORD: *database-password
 
+  cache:
+    image: redis:8.12
+    command:
+      - redis-server
+      - --appendonly
+      - yes
+      - --requirepass
+      - *cache-password
+    volumes:
+      - type: volume
+        source: redis-data
+        target: /data
+
 volumes:
   vscode-extensions:
   user-cache:
     name: devcontainer-home-cache
   postgres-data:
+  redis-data:

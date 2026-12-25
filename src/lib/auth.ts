@@ -1,24 +1,12 @@
-import { error } from '@sveltejs/kit';
-import { getRequestEvent } from '$app/server';
+import { createAuthClient } from 'better-auth/svelte';
 
 /**
- * Validates that the user is currently logged in and is a moderator.
- *
- * Otherwise, fails the request with the appropriate error.
- *
- * @returns The user data
+ * Application roles that a user may have.
  */
-export async function requireModerator() {
-	const { locals } = getRequestEvent();
-	const session = await locals.auth();
-
-	if (!session) {
-		error(401, 'Unauthorized');
-	}
-
-	if (!session.user.isModerator) {
-		error(403, 'Forbidden');
-	}
-
-	return session.user;
+export enum Role {
+	/** A moderator */
+	MODERATOR
 }
+
+/** Client of the authentication system */
+export const authClient = createAuthClient();

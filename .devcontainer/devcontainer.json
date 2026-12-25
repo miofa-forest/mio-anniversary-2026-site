@@ -17,7 +17,9 @@
     "containerEnv": {
         // Useful for making scripts generic
         "WORKSPACE_FOLDER_HOST": "${localWorkspaceFolder}",
-        "WORKSPACE_FOLDER_CONTAINER": "${containerWorkspaceFolder}"
+        "WORKSPACE_FOLDER_CONTAINER": "${containerWorkspaceFolder}",
+        // Make testcontainers work
+        "TESTCONTAINERS_HOST_OVERRIDE": "host.docker.internal"
     },
     "remoteEnv": {
         "DATABASE_URL": "postgresql://${containerEnv:DATABASE_USERNAME}:${containerEnv:DATABASE_PASSWORD}@${containerEnv:DATABASE_HOST}/${containerEnv:DATABASE_DBNAME}"

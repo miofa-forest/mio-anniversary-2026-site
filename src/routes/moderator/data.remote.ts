@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { form, query } from '$app/server';
-import { requireModerator } from '$lib/auth';
+import { requireModerator } from '$lib/server/auth';
 import { getStore, InvalidSubmissionId, SubmissionStatus } from '$lib/submissions';
 import { getLog } from '$lib/auditLog';
 import { getStore as getAssetStore } from '$lib/assetStore';

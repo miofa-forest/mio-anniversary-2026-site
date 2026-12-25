@@ -1,9 +1,9 @@
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async (event) => {
-	// Make session available to pages
-	const session = await event.locals.auth();
+	// Make user data available to pages
+	const session = event.locals.session;
 	return {
-		session: session
+		user: session?.user
 	};
 };
