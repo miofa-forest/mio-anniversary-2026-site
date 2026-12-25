@@ -4,6 +4,15 @@ import { readFileSync } from 'node:fs';
 
 const EnvSchema = v.object({
 	CACHE_HOST: v.string(),
+	CACHE_PORT: v.optional(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.nonEmpty('Number is required'),
+			v.toNumber('Invalid number format')
+		),
+		'6379'
+	),
 	CACHE_PASSWORD: v.string(),
 	CACHE_CA_CERT_PATH: v.optional(v.string())
 });
@@ -29,6 +38,7 @@ function createClient(): Redis {
 
 	return new Redis({
 		host: config.CACHE_HOST,
+		port: config.CACHE_PORT,
 		password: config.CACHE_PASSWORD,
 		tls: config.CACHE_CA_CERT_PATH
 			? {
